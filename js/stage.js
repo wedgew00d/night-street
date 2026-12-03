@@ -135,7 +135,18 @@ function build(THREE) {
   plane(57, 65, 62.5, 64, 39.9, glow(null, 2.2, { color: 0xffffff })).material.color.set(0xd8ffe8).multiplyScalar(2.2);
   point(61, 58, 30, 0xb8f0d0, 0.95, 120); S.halos.push({ x: 61, y: 62, D: 39, r: 26, c: [0.5, 0.9, 0.7], k: 0.5 });
   // シャッターと、その上のネオン
-  box(104, 206, 0, 76, 42, 46, mDark); plane(108, 202, 0, 70, 41.6, std(tShutter, { roughness: 0.45, metalness: 0.3 }));
+  box(104, 206, 0, 76, 42, 46, mDark);
+  const tBar = makeTex(94, 70, (x, y) => { // 店の中：棚の瓶、カウンター、丸椅子
+    if (y < 34) { const sh = y % 11 === 10, bx = x % 6, by = y % 11; if (sh) return [70, 40, 30]; if (bx > 0 && bx < 5 && by > 2 && x > 6 && x < 88) { const k = hash2(Math.floor(x / 6), Math.floor(y / 11)); return by < 5 ? [200, 180, 150] : k < 0.3 ? [240, 120, 60] : k < 0.55 ? [120, 210, 190] : k < 0.8 ? [230, 80, 150] : [250, 220, 120]; } return [58, 26, 40]; }
+    if (y < 38) return [255, 150, 190]; if (y < 54) return (x % 14 === 0) ? [50, 24, 30] : [96, 50, 44];
+    const st = (x - 18) % 26; if (st > -1 && st < 9 && y < 60) return [30, 18, 26]; if (st > 3 && st < 6) return [30, 18, 26]; return [44, 24, 34];
+  }, { mip: false, clamp: true });
+  const barIn = glow(tBar, 0); plane(108, 202, 0, 70, 41.75, barIn, { recv: false, stretch: true });
+  const shutter = plane(108, 202, 0, 70, 41.6, std(tShutter, { roughness: 0.45, metalness: 0.3 }));
+  const lBarIn = point(155, 36, 30, 0xffa070, 0, 190);
+  S.shutter = { mesh: shutter, inside: barIn, light: lBarIn, open: 0, want: 0 };
+  // 制御盤（シャッターの右）
+  box(213, 223, 22, 38, 43, 46, mMetal, { cast: true }); S.swLamp = plane(216, 220, 31, 34, 42.8, glow(null, 2.5), { recv: false }); S.swLamp.material.color.set(0xffb040).multiplyScalar(2.5);
   box(104, 206, 70, 78, 39, 46, mMetal, { cast: true });
   box(112, 198, 84, 114, 40, 46, mDark, { cast: true });
   const neonBar = sign('BAR', 3, [255, 70, 170]); const barM = glow(neonBar, 2.4, { transparent: true, alphaTest: 0.4 });
@@ -228,7 +239,8 @@ function build(THREE) {
   box(936, 978, 0, 62, 43, 46, mDark); plane(940, 974, 0, 56, 42.6, std(tDoor, { color: 0xb09088, roughness: 0.5 }));
   box(951, 963, 66, 70, 40, 46, mMetal); plane(952, 962, 64.5, 66, 39.9, glow(null, 2.2)).material.color.set(0xfff0d0).multiplyScalar(2.2);
   point(957, 60, 30, 0xffe2b0, 0.95, 140); S.halos.push({ x: 957, y: 64, D: 39, r: 28, c: [1, 0.85, 0.6], k: 0.45 });
-  box(990, 1004, 30, 52, 41, 46, mMetal, { cast: true }); plane(995, 997, 46, 48, 40.8, glow(null, 3)).material.color.set(0xff3020).multiplyScalar(3);
+  box(990, 1004, 30, 52, 41, 46, mMetal, { cast: true }); plane(992, 1002, 38, 49, 40.8, glow(makeTex(10, 11, (x, y) => (x === 0 || y === 0 || x === 9 || y === 10) ? [20, 60, 60] : (y % 2 === 0 && x > 1 && x < 2 + hash2(y, 5) * 7) ? [150, 255, 235] : [16, 44, 46], { mip: false, clamp: true }), 1.6), { recv: false, stretch: true });
+  box(988, 1006, 52, 55, 38, 46, mDark, { cast: true }); S.halos.push({ x: 997, y: 44, D: 40, r: 18, c: [0.2, 0.95, 0.84], k: 0.4 });
   for (const y of [100]) { box(1030, 1120, y, y + 2, 26, 46, mMetal, { cast: true }); for (let x = 1030; x <= 1120; x += 10) box(x, x + 1.5, y, y + 22, 26, 27.5, mMetal, { cast: true }); box(1030, 1120, y + 21, y + 23, 26, 28, mMetal, { cast: true });
     for (let i = 0; i < 9; i++) box(1040 + i * 4, 1046 + i * 4, i * 11 + 9, i * 11 + 11, 28, 44, mMetal, { cast: true }); }
   const bag = new THREE.MeshStandardMaterial({ color: 0x1c2028, roughness: 0.28, flatShading: true });
@@ -268,7 +280,7 @@ function build(THREE) {
     scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x06090e, fog: false }))); }
   // カラーコーンと箱
   { const cone = new THREE.Mesh(new THREE.ConeGeometry(5, 15, 8), std(null, { color: 0xd8642a, roughness: 0.5 })); cone.position.set(1000, 7.5, 20); add(cone, { cast: true }); box(994, 1006, 0, 1.5, -26, -14, mDark); }
-  box(204, 226, 0, 18, 26, 44, std(tCrate), { cast: true });
+  box(268, 288, 0, 18, 28, 44, std(tCrate), { cast: true });
 
   // 刃の光（主人公が斬っている間だけ点く）
   S.blade = point(0, 30, 0, 0x6ad8ff, 0, 150);
@@ -286,6 +298,7 @@ function build(THREE) {
     return makeTex(w, h, (x, y) => { if (!at(x, y)) return (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1)) ? [col[0] * 0.5, col[1] * 0.5, col[2] * 0.5, 255] : [0, 0, 0, 0];
       const core = at(x - 1, y) && at(x + 1, y) && at(x, y - 1) && at(x, y + 1); return core ? [255, 244, 236, 255] : [col[0], col[1], col[2], 255]; }, { mip: false, clamp: true });
   }
+  S.kit = { makeTex, std, glow, add, hash2 };
   return S;
 }
 })(typeof globalThis !== 'undefined' ? globalThis : this);

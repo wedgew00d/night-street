@@ -2,7 +2,7 @@
 // どれも「舞台の光の一覧」を自前のシェーダーで読むので、光の色と位置に合わせて色づく。
 (function (G) {
 'use strict';
-const NL = 14;
+const NL = 16;
 const LIGHTS = `
 #define NL ${NL}
 uniform vec4 uLP[NL]; uniform vec4 uLC[NL]; uniform vec3 uLD[NL];

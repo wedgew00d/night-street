@@ -37,3 +37,6 @@
   .srow{display:block;margin-top:9px;padding-top:9px;border-top:1px solid rgba(255,255,255,.14);font-size:12px;color:#fff}
   .srow input{display:block;width:100%;margin-top:7px;touch-action:pan-x}
   .shint{font-size:10.5px;color:#9aa6b8;line-height:1.5;margin-top:4px}
+  #hud{position:absolute;left:0;top:0;pointer-events:none;background:none;image-rendering:auto}
+  .tbtn.use{width:70px;height:70px;right:150px;bottom:118px;border-color:rgba(41,242,214,.8);color:#d8fff8;font:700 22px "Hiragino Sans","Noto Sans JP",sans-serif;letter-spacing:0}
+  body.touch .tbtn.use{display:none} body.touch.near .tbtn.use{display:flex}

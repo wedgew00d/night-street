@@ -10,6 +10,7 @@
 <body>
 <div id="frame">
   <div id="view"><canvas id="c"></canvas></div>
+  <canvas id="hud"></canvas>
   <div id="ver"></div>
   <div id="note"></div>
   <button id="fxBtn">演出：ON</button>
@@ -18,11 +19,13 @@
   <div class="tbtn dash" data-act="dash">DASH</div>
   <div class="tbtn attack" data-act="attack">斬</div>
   <div class="tbtn jump" data-act="jump">JUMP</div>
+  <div class="tbtn use" data-act="interact">調</div>
   <div id="bar">
     <span><b>A D</b>移動（2度押しでダッシュ）</span>
     <span><b>左クリック / J</b>斬る（長押しで溜め）</span>
     <span><b>右クリック / Space</b>ジャンプ・空中でエアダッシュ</span>
     <span><b>Shift</b>ダッシュ</span>
+    <span><b>E</b>調べる</span>
     <span><b>P</b>演出の入切</span><span><b>M</b>BGM</span>
   </div>
 </div>
@@ -32,7 +35,9 @@
 <script src="js/audio.js"></script>
 <script src="js/hero.js"></script>
 <script src="js/stage.js"></script>
+<script src="js/actors.js"></script>
 <script src="js/fx.js"></script>
+<script src="js/hud.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

@@ -7,13 +7,14 @@ const clamp=(v,a,b)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t, TAU=Math.PI*2;
 const BAYER=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
 const bay=(x,y)=>BAYER[((y&3)<<2)|(x&3)];
 const P={CK0:1,CK1:2,CK2:3,SC1:4,SC2:5,INK:6,NV0:7,NV1:8,NV2:9,SK0:10,SK1:11,HR0:12,HR1:13,HR2:14,DUST:15,
-  BLW:20,BL1:21,BL2:22,BL3:23,SBW:24,SB1:25,SB2:26,SB3:27};          // 20 以上は光る色
+  BLW:20,BL1:21,BL2:22,BL3:23,SBW:24,SB1:25,SB2:26,SB3:27,AMB:28,RED:29};          // 20 以上は光る色
 const hex=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
 const COL=[];const setc=(k,h)=>COL[P[k]]=hex(h);
 setc('CK0','#8f8794');setc('CK1','#d6cdb8');setc('CK2','#f6f0de');setc('SC1','#c6402c');setc('SC2','#f27c48');setc('INK','#1a1628');
 setc('NV0','#1c2440');setc('NV1','#2c3c68');setc('NV2','#4a6498');setc('SK0','#c08a74');setc('SK1','#f0c4a4');
 setc('HR0','#7c88a8');setc('HR1','#c4cce0');setc('HR2','#f4f6ff');setc('DUST','#8a8f9c');
 setc('BLW','#ffffff');setc('BL1','#a8f6ff');setc('BL2','#52d6ff');setc('BL3','#2a86d0');
+setc('AMB','#ffb84d');setc('RED','#ff6a4a');
 setc('SBW','#ffffff');setc('SB1','#a8f6ff');setc('SB2','#52d6ff');setc('SB3','#2a86d0');
 // 板：幅 SW × 高さ SH。主人公の足もとが (OX, OY) に来る
 const SW=256, SH=144, OX=128, OY=104, N=SW*SH;
@@ -57,6 +58,7 @@ function skeleton(h){
       f1=[5.6+big*2+sw.u*1.2,0];f2=[-5-big*1.5,0];hipY=-11.4+big*0.8;hipX=0.6+sw.u*(big?3:1.4)}
     else if(h.kind==='rise'||h.kind==='fall'){f1=[3.2,-5];f2=[-3.4,-2.6]}
   }else if(h.charge>12&&h.kind!=='hurt'&&h.kind!=='dead'){aF=2.35;blade={ang:2.6,reach:24,held:true}}
+  if(h.use>=0&&!h.atk){aF=0.3-Math.sin(h.use*Math.PI)*0.6;el=0.15;lean+=0.1}      // 調べる：手前の腕を前へ伸ばす
   const sh=[hipX+Math.sin(lean)*10,hipY-Math.cos(lean)*10];
   const hd=[sh[0]+Math.sin(lean+head)*5.2+0.6,sh[1]-Math.cos(lean+head)*5.2];
   const legF=ik(hipX+0.9,hipY,f1[0],f1[1],6.9,6.9,1),legB=ik(hipX-0.9,hipY,f2[0],f2[1],6.9,6.9,1);
@@ -169,7 +171,7 @@ function actorStep(A,s){
   else if(p.airDashT>0)kind='airdash';else if(!p.ground)kind=p.vy<0?'rise':'fall';else if(p.dashT>0)kind='dash';else if(Math.abs(p.vx)>0.1)kind='run';
   if(kind==='run')A.phase+=Math.abs(moved)/24*TAU;else if(kind!=='dash')A.phase=0;
   if(A.landT>0)A.landT--;
-  const pose={x:p.x+A.ox,y:p.y,face:p.face,kind,phase:A.phase,t:R.t,vy:p.vy,atk:p.atk?{id:p.atk.id,f:p.atk.f}:null,charge:p.charge,inv:p.inv,land:A.landT};
+  const pose={x:p.x+A.ox,y:p.y,face:p.face,kind,phase:A.phase,t:R.t,vy:p.vy,atk:p.atk?{id:p.atk.id,f:p.atk.f}:null,charge:p.charge,inv:p.inv,land:A.landT,use:p.act?p.act.f/16:-1};
   A.pose=pose;const sk=skeleton(pose);
   // 剣閃：振っている間は刃に追従し、終わった所で消えていく
   const live=A.arcs.find(a=>a.live);
@@ -203,7 +205,14 @@ function fxEvent(e,A){
     case'kick':dust(e.x,e.y,4,e.dir*0.3,0.2);break;
     case'airdash':ring(e.x-e.face*4,e.y,13,10,P.BL1);sparks(e.x-e.face*6,e.y,6,1.6,P.BL1,-e.face);break;
     case'charged':ring(e.x,e.y,22,12,P.BLW);break;
-    case'respawn':A.pony.init=false;A.chest.init=false;break;
+    case'hit':sparks(e.x,e.y,e.heavy?16:9,e.heavy?3.6:2.6,P.BL1,e.face);R.parts.push({k:'star',x:e.x,y:e.y,vx:0,vy:0,life:e.heavy?9:6,max:e.heavy?9:6,size:e.heavy?13:8});R.shake=Math.max(R.shake,e.heavy?4.5:1.8);break;
+    case'kill':sparks(e.x,e.y,22,3.2,P.AMB);ring(e.x,e.y,24,14,P.AMB);R.shake=Math.max(R.shake,3);break;
+    case'hurt':sparks(e.x,e.y,10,2.4,P.RED);R.shake=Math.max(R.shake,3.5);break;
+    case'die':sparks(e.x,e.y,30,3.5,P.BL1);ring(e.x,e.y,40,22,P.BL1);R.shake=6;break;
+    case'spawn':ring(e.x,e.y,20,14,P.BLW);break;
+    case'heal':ring(e.x,e.y,18,16,P.BL1);sparks(e.x,e.y,10,1.4,P.BL1);break;
+    case'switch':sparks(e.x,e.y,8,1.6,P.AMB);break;
+    case'respawn':ring(e.x,e.y-14,20,14,P.BLW);A.pony.init=false;A.chest.init=false;break;
   }
 }
 function fxStep(){
@@ -211,6 +220,7 @@ function fxStep(){
   for(let i=R.parts.length-1;i>=0;i--){const q=R.parts[i];q.px=q.x;q.py=q.y;q.x+=q.vx;q.y+=q.vy;
     if(q.home){const hx=q.home.pose.x;q.x+=hx-(q.hx===undefined?hx:q.hx);q.hx=hx}
     q.vy+=q.grav||0;q.vx*=q.drag||1;q.vy*=q.drag||1;if(--q.life<=0)R.parts.splice(i,1)}
+  if(R.shake>0)R.shake*=0.82;
 }
 // 板の中身：色（RGBA。A は 体=255、光る色=100）と、面の向き（R,G=向き、B=光る色、A=縁の強さ）
 const texA=new Uint8Array(N*4), texB=new Uint8Array(N*4);
@@ -225,7 +235,8 @@ function render(A,s){
   for(const q of R.parts){const x=Math.round(q.x)-cx,y=Math.round(q.y)-cy,u=q.life/q.max;
     if(q.k==='dust'){put(x,y,P.DUST);if(u>0.5){put(x+1,y,P.DUST);put(x,y-1,P.DUST)}}
     else if(q.k==='spark'){lineFB(Math.round(q.px)-cx,Math.round(q.py)-cy,x,y,u>0.5?P.BLW:q.c)}
-    else if(q.k==='ring'){const rad=q.size*(1-u*u),n=Math.ceil(rad*6);for(let i=0;i<n;i++){const a=i/n*TAU,px=x+Math.round(Math.cos(a)*rad),py=y+Math.round(Math.sin(a)*rad);if(u>0.5||bay(px,py)<u*32)put(px,py,q.c)}}}
+    else if(q.k==='ring'){const rad=q.size*(1-u*u),n=Math.ceil(rad*6);for(let i=0;i<n;i++){const a=i/n*TAU,px=x+Math.round(Math.cos(a)*rad),py=y+Math.round(Math.sin(a)*rad);if(u>0.5||bay(px,py)<u*32)put(px,py,q.c)}}
+    else if(q.k==='star'){const l=Math.round(q.size*u);for(let i=-l;i<=l;i++){put(x+i,y,P.BLW);put(x,y+i,P.BLW);if(Math.abs(i)<l*0.6){put(x+i,y+i,P.BL1);put(x+i,y-i,P.BL1)}}}}
   texA.fill(0);texB.fill(0);
   const solid=i=>{const c=fb[i];return c>0&&c<20};
   for(let y=0;y<SH;y++)for(let x=0;x<SW;x++){const i=y*SW+x,c=fb[i];if(!c)continue;

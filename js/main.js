@@ -2,18 +2,18 @@
 // 1コマの流れ：影 → 床に映す絵（舞台を上下に返して撮る）→ 舞台（低解像度＋奥行き）→ 霧と光（別の絵）→ にじみ・ぼかし → 画面の解像度で合成。
 (function () {
 'use strict';
-const VERSION = 'v0.1.1';
+const VERSION = 'v0.2.0';
 const Z = ZankoSim, C = Z.C, T = Z.T, AU = window.ZankoAudio;
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
-const frame = $('frame'), canvas = $('c');
+const frame = $('frame'), canvas = $('c'), R = Hero.R;
 let sim = Z.create();
 const GROUNDY = sim.L.GY * T, WORLD = sim.L.W * T;
 const A = Hero.mkActor(1, 0); A.lastX = sim.p.x; Hero.actorStep(A, sim);
 
 // 演出の入切（保存しない）。手前のボケは既定で切（pixel-field での決定と同じ）
-const FX = { on: true, refl: true, shadow: true, rim: true, atmo: true, rain: true, bloom: true, dof: true, dofFront: false, grade: true, ok: true };
+const FX = { on: true, refl: true, shadow: true, rim: true, atmo: true, rain: true, bloom: true, dof: true, dofFront: false, grade: true, hud: true, ok: true };
 const FXKEYS = [['on', '演出ぜんぶ'], ['refl', '濡れた床の映りこみ'], ['shadow', '影（街灯・路地の灯り）'], ['rim', 'キャラの縁の光'], ['atmo', '霧・光の筋・光の輪'], ['rain', '雨'],
-  ['bloom', 'ブルーム'], ['dof', '被写界深度（遠景をぼかす）'], ['dofFront', '　└ 手前もぼかす'], ['grade', '色調整・ビネット・粒']];
+  ['bloom', 'ブルーム'], ['dof', '被写界深度（遠景をぼかす）'], ['dofFront', '　└ 手前もぼかす'], ['grade', '色調整・ビネット・粒'], ['hud', 'HUD のにじみ']];
 const on = k => FX.on && FX[k];
 let SEE = 2;                       // 主人公の見え方（0=素のまま 〜 4）。演出の入切とは別に効く
 const SEENAME = ['0（素のまま）', '1', '2', '3', '4（強め）'];
@@ -26,7 +26,10 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.BasicShadowMa
 const gl = renderer.getContext();
 const HALF = renderer.capabilities.isWebGL2 && !!gl.getExtension('EXT_color_buffer_float');
 
-const S = Stage.build(THREE), F = Fx.build(THREE, S, Hero), U = F.U, scene = S.scene;
+const S = Stage.build(THREE), scene = S.scene;
+const ACT = Actors.build(THREE, S, sim);                       // 敵（光の輪を足すので、Fx より先に作る）
+const hitL = new THREE.PointLight(0x9fe8ff, 0, 170, 2); scene.add(hitL); S.lights.push({ l: hitL, base: 1, kind: 'point' });   // 当たった瞬間の光
+const F = Fx.build(THREE, S, Hero), U = F.U;
 const camera = new THREE.PerspectiveCamera(46, 2, 10, 5000);
 const CAMD = 250, CAMY = 96, NEAR = 10, FAR = 5000;      // 遊ぶ面までの距離、目の高さ
 camera.matrixAutoUpdate = true;
@@ -54,7 +57,7 @@ for (const m of S.wetMats) {
 }
 
 // ---- 描画先と、後処理のシェーダー ----
-let W = 0, H = 0, FS = 1, RT = null;
+let W = 0, H = 0, FS = 1, RT = null, HOR = 0;
 const TYPE = HALF ? THREE.HalfFloatType : THREE.UnsignedByteType;
 function mkRT(w, h, depth) { const o = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type: TYPE, format: THREE.RGBAFormat, depthBuffer: !!depth, stencilBuffer: false };
   const t = new THREE.WebGLRenderTarget(w, h, o); if (depth === 2) { t.depthTexture = new THREE.DepthTexture(w, h); t.depthTexture.type = THREE.UnsignedIntType; t.depthTexture.minFilter = t.depthTexture.magFilter = THREE.NearestFilter; } return t; }
@@ -96,7 +99,7 @@ function alloc() {
   RT = { refl: mkRT(W, H, 1), scene: mkRT(W, H, 2), atmo: mkRT(W, H, 0), a: mkRT(W, H, 0), b: mkRT(W, H, 0), b1a: mkRT(h2[0], h2[1], 0), b1b: mkRT(h2[0], h2[1], 0), b2a: mkRT(h4[0], h4[1], 0), b2b: mkRT(h4[0], h4[1], 0) };
   U.uRes.value.set(W, H); U.tDepth.value = RT.scene.depthTexture; WU.tRefl.value = RT.refl.texture;
   // 水平なカメラのまま、地平線を画面の下寄りに置く（上下にずらした投影）。遊ぶ面では 1 単位 = 1 画素
-  const hor = Math.round(H * 0.68), k = NEAR / CAMD;
+  const hor = HOR = Math.round(H * 0.68), k = NEAR / CAMD;
   camera.projectionMatrix.makePerspective(-W / 2 * k, W / 2 * k, (H - hor) * k, -hor * k, NEAR, FAR); camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
   mFinal.uniforms.uLow.value.set(W, H);
 }
@@ -108,29 +111,65 @@ function layout() {
   $('view').style.height = bh + 'px'; frame.classList.toggle('band', band);
   let fs = f; while (fs > 1 && nw * nh * fs * fs > 2.6e6) fs--;          // 画面に出す絵の画素数の上限
   const cssW = (nw * f / dpr) + 'px';
-  if (RT && nw === W && nh === H && fs === FS && canvas.style.width === cssW) { measureButtons(); return; }
+  if (RT && nw === W && nh === H && fs === FS && canvas.style.width === cssW) { measureButtons(); hud.resize(); return; }
   W = nw; H = nh; FS = fs; renderer.setSize(W * FS, H * FS, false); canvas.style.width = cssW; canvas.style.height = (H * f / dpr) + 'px';
-  alloc(); measureButtons(); info();
+  alloc(); measureButtons(); info(); hud.resize();
 }
 
 // 足もとの置き影（跳ぶと薄くなる）
 const foot = new THREE.Mesh(new THREE.CircleGeometry(1, 14), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false, fog: false }));
 foot.rotation.x = -Math.PI / 2; foot.scale.set(8, 2.6, 1); foot.position.y = 0.3; scene.add(foot); S.floors.push(foot);
 
+// ---- HUD（通信、引き出し線、調べる案内、記録のパネル） ----
+const sfx = name => { if (AU) try { AU.event({ t: name }); } catch (_) { } };
+function project(x, y, D) { const r = canvas.getBoundingClientRect(), fr = frame.getBoundingClientRect(), z = CAMD / (CAMD + D);
+  return [r.left - fr.left + ((x - Math.round(cam.x)) * z + W / 2) * r.width / W, r.top - fr.top + (H - (HOR + (y - CAMY) * z)) * r.height / H]; }
+const hud = Hud.build({ canvas: $('hud'), frame, project, sfx, unit: () => W ? canvas.getBoundingClientRect().width / W : 3,
+  cast: { op: { name: 'オペレーター（仮）', tag: 'OPERATOR', img: 'op', faceBox: [0.528, 0.175, 0.706], fullH: 1100 } } });
+// 調べる物の、舞台での位置と案内の文（ルール側は x しか持たないので、x で引く）
+const THINGS = { 374: { y: 35, D: 45, text: '読む' }, 248: { y: 24, D: 30, text: '補給する' }, 218: { y: 30, D: 43, text: '操作する' }, 997: { y: 44, D: 40, text: '調べる' } };
+const foe = type => () => { const e = sim.enemies.find(q => q.type === type && !q.dead); return e ? { x: e.x, y: type === 'dummy' ? 16 : 9, D: 0, r: type === 'dummy' ? 20 : 16, label: type === 'dummy' ? 'TARGET' : 'HOSTILE', sub: type === 'dummy' ? '訓練標的' : '巡回機' } : null; };
+const VEND = { x: 248, y: 22, D: 30, r: 26, label: 'SUPPLY', sub: '自販機：補給' };
+function story() { const x = sim.p.x;      // 名前と台詞は仮
+  if (tSec > 1.2) hud.say('boot', 'op', null, ['接続を確認。聞こえる？', '雨の区画に入った。灯りを目印に進んで。']);
+  if (x > 185) hud.say('panel', 'op', null, [{ text: 'シャッターの横に制御盤。動くか試して。', mark: { x: 218, y: 30, D: 43, r: 10, label: 'PANEL', sub: '制御盤' } }]);
+  if (x > 370) hud.say('target', 'op', 'serious', [{ text: '前方に訓練標的。斬って反応を見る。', mark: foe('dummy') }]);
+  if (x > 610) hud.say('patrol', 'op', 'worry', [{ text: '巡回機が1。触れると削られる。先に落として。', mark: foe('patrol') }]);
+  if (x > 900) hud.say('phone', 'op', null, [{ text: 'その先に公衆端末。記録を拾って。', mark: { x: 997, y: 44, D: 40, r: 12, label: 'TERMINAL', sub: '公衆端末' } }]); }
+function onEvent(e) {
+  if (e.t === 'talk') { const th = e.thing, q = THINGS[th.x] || { y: 30, D: 40 }; hud.open(th, { x: th.x, y: q.y, D: q.D }); }
+  else if (e.t === 'hit') { hitL.color.set(0x9fe8ff); hitL.position.set(e.x, GROUNDY - e.y, 8); hitI = e.heavy ? 3.4 : 2.2; }
+  else if (e.t === 'kill') { hitL.color.set(0xffa040); hitL.position.set(e.x, GROUNDY - e.y, 8); hitI = 3.6; hud.say('kill', 'op', 'smile', ['反応良好。その調子。']); }
+  else if (e.t === 'hurt') { hud.hurt(); if (!sim.things.find(t => t.type === 'heal').used) hud.say('hurt', 'op', 'worry', [{ text: '被弾。自販機で補給できる。', mark: VEND }]); }
+  else if (e.t === 'heal') { hitL.color.set(0x7fe0ff); hitL.position.set(e.x, GROUNDY - e.y, 20); hitI = 2.4; hud.say('heal', 'op', 'smile', ['補給を確認。']); }
+  else if (e.t === 'switch') { S.shutter.want = 1; S.swLamp.material.color.set(0x29f2d6).multiplyScalar(2.5); hud.say('open', 'op', 'smile', ['開いた。……中、まだ営業してたんだ。']); }
+}
+let hitI = 0, nearWas = false;
+
 // ---- 進行 ----
 const cam = { x: sim.p.x };
 let ext = null, tSec = 0, bladeI = 0;
 function tick() {
+  tSec += 1 / 60; hud.tick(1 / 60);
+  if (hud.panel) { readInput(); return; }             // 記録を読んでいる間は、舞台の時間を止める（雨と光は動きつづける）
   const inp = readInput();
-  Z.step(sim, inp);
-  for (const e of sim.events) { Hero.fxEvent(e, A); if (AU) try { AU.event(e); } catch (_) { } }
+  Z.step(sim, inp); story();
+  for (const e of sim.events) { Hero.fxEvent(e, A); onEvent(e); if (AU && e.t !== 'talk') try { AU.event(e); } catch (_) { } }
   sim.events.length = 0; Hero.actorStep(A, sim); Hero.fxStep();
   const p = sim.p, tx = p.x + p.face * W * 0.07; cam.x += (tx - cam.x) * 0.12;
-  cam.x = clamp(cam.x, W / 2 + 6, WORLD - W / 2 - 6); tSec += 1 / 60;
+  cam.x = clamp(cam.x, W / 2 + 6, WORLD - W / 2 - 6);
 }
 function update() {
   const o = Hero.render(A, sim); F.setHero(o, GROUNDY);
   foot.position.x = sim.p.x; foot.material.opacity = 0.5 * clamp(1 - (GROUNDY - sim.p.y) / 70, 0, 1); foot.visible = !sim.p.dead;
+  ACT.update(GROUNDY, tSec);
+  hitI *= 0.78; hitL.intensity = hitI < 0.02 ? 0 : hitI;
+  // シャッター（制御盤で開く。巻き上がって、店の中の灯りがこぼれる）
+  { const sh = S.shutter; sh.open += (sh.want - sh.open) * 0.035; const k = 1 - 0.9 * sh.open; sh.mesh.scale.y = k; sh.mesh.position.y = 70 - 35 * k; sh.inside.color.setScalar(1.25 * sh.open); sh.light.l.intensity = 1.5 * sh.open; }
+  // 調べる案内（近くに物があるとき）
+  { const th = !sim.p.act && !sim.p.dead ? sim.near : null, q = th ? THINGS[th.x] : null; hud.prompt = q ? { x: th.x, y: q.y, D: q.D, key: isTouch ? '調' : 'E', text: q.text } : null;
+    if (!!q !== nearWas) { nearWas = !!q; document.body.classList.toggle('near', nearWas); measureButtons(); } }
+  hud.hp = Math.max(0, sim.p.hp); hud.hpMax = C.HP; hud.glow = FX.hud;
   // 刃の光
   const L = o.light, bl = S.blade.l; const want = L ? L.pow * 1.1 : 0; bladeI += (want - bladeI) * (want > bladeI ? 0.7 : 0.35);
   if (L) bl.position.set(L.x, GROUNDY - L.y, 4); bl.intensity = bladeI;
@@ -142,7 +181,7 @@ function update() {
   for (const h of S.halos) { let k = h.k * (h.link ? h.link.l.intensity / h.link.base : 1); if (h.blink) k *= (tSec % h.blink) < h.blink * 0.45 ? 1 : 0.1; h.mesh.material.uniforms.uK.value = k; }
   for (const s of S.shafts) s.mesh.material.uniforms.uK.value = s.k * (s.link ? s.link.l.intensity / s.link.base : 1);
   F.updateLights(); U.uTime.value = tSec; F.heroU.uRim.value = on('rim') ? 1 : 0; F.heroU.uSee.value = F.backU.uSee.value = SEE / 4;
-  const cx = Math.round(cam.x); camera.position.set(cx, CAMY, CAMD); camera.rotation.set(0, 0, 0); camera.updateMatrixWorld(); U.uCam.value.copy(camera.position);
+  const sk = R.shake > 0.3 ? R.shake : 0, cx = Math.round(cam.x + (Math.random() - 0.5) * sk * 1.4); camera.position.set(cx, CAMY + Math.round((Math.random() - 0.5) * sk), CAMD); camera.rotation.set(0, 0, 0); camera.updateMatrixWorld(); U.uCam.value.copy(camera.position);
 }
 let shadowState = null;
 function draw() {
@@ -173,12 +212,13 @@ function draw() {
 }
 
 // ---- 入力（pixel-field / ZANKO と同じ：2度押しダッシュ、左クリックで斬る、右クリックでジャンプ・空中でエアダッシュ、タッチ、パッド） ----
-const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'jump', KeyK: 'jump', KeyX: 'jump', KeyJ: 'attack', KeyZ: 'attack', ShiftLeft: 'dash', ShiftRight: 'dash', KeyL: 'dash', KeyC: 'dash' };
-const held = { left: false, right: false, jump: false, dash: false, attack: false }, latch = { jump: 0, dash: 0, attack: 0 };
+const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'jump', KeyK: 'jump', KeyX: 'jump', KeyJ: 'attack', KeyZ: 'attack', ShiftLeft: 'dash', ShiftRight: 'dash', KeyL: 'dash', KeyC: 'dash', KeyE: 'interact', KeyW: 'interact', ArrowUp: 'interact', KeyF: 'interact' };
+const held = { left: false, right: false, jump: false, dash: false, attack: false, interact: false }, latch = { jump: 0, dash: 0, attack: 0, interact: 0 };
 let tapDash = null, lastTap = { dir: 0, at: 0 }, dashLatch = 0, rmbRecent = 0, padSeen = false;
 const mouse = { attack: false, jump: false };
 function wake() { if (AU && !AU.ready) try { AU.start(); AU.setPlay(true); } catch (_) { } rainSound(); }
 addEventListener('keydown', e => { const act = KEYMAP[e.code]; if (act) e.preventDefault(); if (e.repeat) return; wake();
+  if (hud.panel) { if (act === 'interact' || act === 'attack' || act === 'jump' || e.code === 'Enter') hud.next(); else if (e.code === 'Escape') hud.close(); return; }
   if (e.code === 'KeyP') { FX.on = !FX.on; fxUI(); return; }
   if (e.code === 'KeyM' && AU) { AU.setVol('bgm', AU.vol.bgm > 0 ? 0 : 50); return; }
   if (e.code === 'F3') { e.preventDefault(); $('ver').classList.toggle('more'); return; }
@@ -199,7 +239,9 @@ function setTouch(v) { if (isTouch === v) return; isTouch = v; document.body.cla
 function press(act) { latch[act] = 2; if (act === 'dash') dashLatch = C.DASH_T; }
 frame.addEventListener('pointerdown', e => { wake();
   if (e.pointerType === 'touch') setTouch(true);
-  if (e.target.closest('button,#fxPanel') || e.pointerType !== 'touch') return;
+  if (e.target.closest('button,#fxPanel')) return;
+  if (hud.panel) { e.preventDefault(); hud.next(); return; }
+  if (e.pointerType !== 'touch') return;
   e.preventDefault();
   if (stick.id === null && e.clientX < frame.clientWidth * 0.45 && !buttonAt(e.clientX, e.clientY)) { stickStart(e); return; }
   const b = buttonAt(e.clientX, e.clientY); pointers.set(e.pointerId, b ? b.act : null); if (b) press(b.act); });
@@ -209,14 +251,14 @@ function pointerEnd(e) { if (e.pointerId === stick.id) stickEnd(); pointers.dele
 addEventListener('pointerup', pointerEnd); addEventListener('pointercancel', pointerEnd);
 for (const type of ['touchend', 'touchcancel']) addEventListener(type, e => { if (e.touches.length === 0 && (stick.id !== null || pointers.size)) { stickEnd(); pointers.clear(); showButtons({}); } }, { passive: true });
 const mouseAct = e => e.button === 0 ? 'attack' : e.button === 2 ? 'jump' : null;
-frame.addEventListener('mousedown', e => { const act = mouseAct(e); if (!act || e.target.closest('button,#fxPanel')) return; e.preventDefault(); mouse[act] = true; latch[act] = 2; if (act === 'jump') rmbRecent = 3; });
+frame.addEventListener('mousedown', e => { const act = mouseAct(e); if (!act || e.target.closest('button,#fxPanel') || hud.panel || performance.now() - (hud.closedAt || 0) < 250) return; e.preventDefault(); mouse[act] = true; latch[act] = 2; if (act === 'jump') rmbRecent = 3; });
 addEventListener('mouseup', e => { const act = mouseAct(e); if (act) mouse[act] = false; });
 frame.addEventListener('contextmenu', e => e.preventDefault());
 function releaseAll() { for (const k in held) held[k] = false; mouse.attack = mouse.jump = false; dashLatch = 0; tapDash = null; stickEnd(); pointers.clear(); showButtons({}); }
 addEventListener('blur', releaseAll);
 function readInput() {
   if (ext) return Object.assign({}, ext);
-  const inp = { left: held.left, right: held.right, jump: held.jump || mouse.jump, dash: held.dash, attack: held.attack || mouse.attack };
+  const inp = { left: held.left, right: held.right, jump: held.jump || mouse.jump, dash: held.dash, attack: held.attack || mouse.attack, interact: held.interact };
   if (dashLatch > 0) { dashLatch--; inp.dash = true; }
   if (rmbRecent > 0) { rmbRecent--; inp.jumpAirDash = true; }
   if (stick.axis < 0) inp.left = true; if (stick.axis > 0) inp.right = true;
@@ -226,7 +268,7 @@ function readInput() {
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   for (const g of pads) { if (!g) continue; const b = i => g.buttons[i] && g.buttons[i].pressed;
     if (b(14) || g.axes[0] < -0.5) inp.left = true; if (b(15) || g.axes[0] > 0.5) inp.right = true;
-    if (b(0)) inp.jump = true; if (b(2)) inp.attack = true; if (b(1) || b(5) || b(7)) inp.dash = true;
+    if (b(0)) inp.jump = true; if (b(2)) inp.attack = true; if (b(1) || b(5) || b(7)) inp.dash = true; if (b(3) || b(12)) inp.interact = true;
     if (!padSeen && (b(0) || b(1) || b(2))) { padSeen = true; wake(); } }
   for (const k in latch) if (latch[k] > 0) { inp[k] = true; latch[k]--; }
   if (tapDash) { const dir = (inp.right ? 1 : 0) - (inp.left ? 1 : 0); if (dir !== tapDash.dir) tapDash = null; else inp.dash = inp.autoDash = true; }
@@ -253,14 +295,14 @@ $('fxBtn').addEventListener('click', () => $('fxPanel').classList.toggle('show')
 let fps = 0, fpsN = 0, fpsT = performance.now();
 function info() { $('ver').innerHTML = '夜の街ルック試作 ' + VERSION + '<span>' + fps + 'fps ・ ' + W + '×' + H + ' → ' + (W * FS) + '×' + (H * FS) + (HALF ? '' : ' ・ 8bit') + '</span>'; }
 
-window.__game = { get sim() { return sim; }, FX, see(v) { SEE = v; }, seeNow() { return SEE; }, fxUI, S, F, cam, get view() { return [W, H, FS]; },
-  step(n) { for (let i = 0; i < (n || 1); i++) tick(); update(); draw(); }, input(k) { ext = k; }, place(x) { sim.p.x = x; cam.x = x; A.lastX = x; A.pony.init = false; A.chest.init = false; }, layout };
+window.__game = { get sim() { return sim; }, hud, ACT, project, FX, see(v) { SEE = v; }, seeNow() { return SEE; }, fxUI, S, F, cam, get view() { return [W, H, FS]; },
+  step(n) { for (let i = 0; i < (n || 1); i++) tick(); update(); draw(); hud.draw(); }, fast(n) { for (let i = 0; i < (n || 1); i++) { tick(); update(); } draw(); hud.draw(); }, input(k) { ext = k; }, place(x) { sim.p.x = x; cam.x = x; A.lastX = x; A.pony.init = false; A.chest.init = false; }, layout };
 let last = performance.now(), acc = 0;
 function loop(now) {
   requestAnimationFrame(loop);                          // 先に次のコマを予約する（途中で落ちても止まらない）
   if (!RT) { layout(); last = now; if (!RT) return; }   // 読みこみ時に枠の大きさが 0 だった場合は、ここで作り直す
   acc += Math.min(0.1, (now - last) / 1000); last = now; let n = 0; while (acc >= 1 / 60 && n < 5) { tick(); acc -= 1 / 60; n++; }
-  update(); draw();
+  update(); draw(); hud.draw();
   fpsN++; if (now - fpsT >= 500) { fps = Math.round(fpsN * 1000 / (now - fpsT)); fpsN = 0; fpsT = now; info(); }
 }
 document.body.classList.toggle('touch', isTouch);
