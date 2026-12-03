@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>夜の街ルック試作 01（ドット絵＋3Dの舞台）</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="frame">
+  <div id="view"><canvas id="c"></canvas></div>
+  <div id="ver"></div>
+  <div id="note"></div>
+  <button id="fxBtn">演出：ON</button>
+  <div id="fxPanel"><div id="fxList"></div></div>
+  <div class="stick" id="stick"><div class="stick-knob" id="stickKnob"></div></div>
+  <div class="tbtn dash" data-act="dash">DASH</div>
+  <div class="tbtn attack" data-act="attack">斬</div>
+  <div class="tbtn jump" data-act="jump">JUMP</div>
+  <div id="bar">
+    <span><b>A D</b>移動（2度押しでダッシュ）</span>
+    <span><b>左クリック / J</b>斬る（長押しで溜め）</span>
+    <span><b>右クリック / Space</b>ジャンプ・空中でエアダッシュ</span>
+    <span><b>Shift</b>ダッシュ</span>
+    <span><b>P</b>演出の入切</span><span><b>M</b>BGM</span>
+  </div>
+</div>
+<script src="lib/three.min.js"></script>
+<script src="js/level.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/hero.js"></script>
+<script src="js/stage.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
