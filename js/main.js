@@ -2,7 +2,7 @@
 // 1コマの流れ：影 → 床に映す絵（舞台を上下に返して撮る）→ 舞台（低解像度＋奥行き）→ 霧と光（別の絵）→ にじみ・ぼかし → 画面の解像度で合成。
 (function () {
 'use strict';
-const VERSION = 'v0.2.0';
+const VERSION = 'v0.2.1';
 const Z = ZankoSim, C = Z.C, T = Z.T, AU = window.ZankoAudio;
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const frame = $('frame'), canvas = $('c'), R = Hero.R;
@@ -169,6 +169,7 @@ function update() {
   // 調べる案内（近くに物があるとき）
   { const th = !sim.p.act && !sim.p.dead ? sim.near : null, q = th ? THINGS[th.x] : null; hud.prompt = q ? { x: th.x, y: q.y, D: q.D, key: isTouch ? '調' : 'E', text: q.text } : null;
     if (!!q !== nearWas) { nearWas = !!q; document.body.classList.toggle('near', nearWas); measureButtons(); } }
+  hud.bars = sim.enemies.filter(e => !e.dead).map(e => ({ x: e.x, y: e.h + 8, D: 0, w: e.type === 'dummy' ? 9 : 10, v: e.hp / e.maxHp, flash: e.flash > 0 ? e.flash / 8 : 0 }));     // 敵や障害物の体力（足すときは、ここに並べる）
   hud.hp = Math.max(0, sim.p.hp); hud.hpMax = C.HP; hud.glow = FX.hud;
   // 刃の光
   const L = o.light, bl = S.blade.l; const want = L ? L.pow * 1.1 : 0; bladeI += (want - bladeI) * (want > bladeI ? 0.7 : 0.35);
@@ -241,6 +242,8 @@ frame.addEventListener('pointerdown', e => { wake();
   if (e.pointerType === 'touch') setTouch(true);
   if (e.target.closest('button,#fxPanel')) return;
   if (hud.panel) { e.preventDefault(); hud.next(); return; }
+  { const q = hud.promptRect, fr = frame.getBoundingClientRect(), px = e.clientX - fr.left, py = e.clientY - fr.top;      // 案内の札を直接押す
+    if (q && px >= q[0] && px <= q[0] + q[2] && py >= q[1] && py <= q[1] + q[3]) { e.preventDefault(); latch.interact = 2; hud.closedAt = performance.now(); return; } }
   if (e.pointerType !== 'touch') return;
   e.preventDefault();
   if (stick.id === null && e.clientX < frame.clientWidth * 0.45 && !buttonAt(e.clientX, e.clientY)) { stickStart(e); return; }

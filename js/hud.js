@@ -73,9 +73,15 @@ function build(o) {     // o: { canvas, frame, project(x, y, D) -> [cssX, cssY],
     const l = H.line;
     if (l && l.mark) { const mk = typeof l.mark === 'function' ? l.mark() : l.mark; if (mk) { const p = o.project(mk.x, mk.y, mk.D || 0), grow = clamp(l.age / 0.35, 0, 1);
       if (p[0] > 20 && p[0] < fw - 20 && p[1] > 20 && p[1] < fh - 20) { target(p[0], p[1], (mk.r || 16) * o.unit(), grow, acc(0.95)); leader(p[0] + (mk.r || 16) * o.unit(), p[1] - (mk.r || 16) * o.unit(), mk.label, mk.sub, grow, acc(0.9)); } } }
-    // 調べる案内
+    // 敵の体力（頭の上。敵の色＝琥珀色で出す）
+    for (const b of (H.bars || [])) { const p = o.project(b.x, b.y, b.D || 0), w = Math.max(22, b.w * o.unit()), x = Math.round(p[0] - w / 2), y = Math.round(p[1] - 9); if (x < -w || x > fw) continue;
+      ctx.fillStyle = 'rgba(3,9,11,0.75)'; ctx.fillRect(x - 1, y - 1, w + 2, 6); ctx.fillStyle = 'rgba(255,184,77,0.95)'; ctx.fillRect(x, y, w * clamp(b.v, 0, 1), 4);
+      if (b.flash > 0) { ctx.fillStyle = white(0.9 * b.flash); ctx.fillRect(x, y, w * clamp(b.v, 0, 1), 4); } ctx.strokeStyle = white(0.55); ctx.lineWidth = 1; ctx.strokeRect(x - 1.5, y - 1.5, w + 3, 7); }
+    H.promptRect = null;
+    // 調べる案内（タッチやクリックで、ここを直接押しても調べられる）
     if (H.prompt && !H.panel) { const q = H.prompt, p = o.project(q.x, q.y, q.D || 0), bob = Math.sin(t * 5) * 1.5; target(p[0], p[1], 9 * o.unit(), 1, white(0.9));
-      const w = 86, x = clamp(p[0] - w / 2, 8, fw - w - 8), y = p[1] - 9 * o.unit() - 34 + bob; ctx.fillStyle = 'rgba(3,9,11,0.8)'; ctx.fillRect(x, y, w, 22); ctx.strokeStyle = teal(0.8); ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, 21);
+      const w = 86, x = clamp(p[0] - w / 2, 8, fw - w - 8), y = p[1] - 9 * o.unit() - 34 + bob; H.promptRect = [x - 12, y - 14, w + 24, p[1] - y + 30];        // 札から物までを、少し広めに当たりにする
+      ctx.fillStyle = 'rgba(3,9,11,0.8)'; ctx.fillRect(x, y, w, 22); ctx.strokeStyle = teal(0.8); ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, 21);
       ctx.fillStyle = teal(1); ctx.fillRect(x + 4, y + 4, 16, 14); ctx.font = '700 11px ui-monospace,Menlo,monospace'; ctx.fillStyle = '#04100f'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(q.key, x + 12, y + 11.5);
       ctx.font = '12px ' + JP; ctx.fillStyle = white(0.95); ctx.textAlign = 'left'; ctx.fillText(q.text, x + 26, y + 11.5);
       ctx.strokeStyle = teal(0.6); ctx.beginPath(); ctx.moveTo(p[0], y + 22); ctx.lineTo(p[0], p[1] - 9 * o.unit()); ctx.stroke(); }

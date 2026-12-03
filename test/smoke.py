@@ -26,10 +26,10 @@ with sync_playwright() as p:
       const dm=s.enemies[0]; g.place(dm.x-26); for(let i=0;i<30;i++)run({},1); run({attack:true},2); for(let i=0;i<8;i++)run({},1); o.hit=[dm.hp<12, g.S.lights.length];
       for(let n=0;n<12&&!dm.dead;n++){run({attack:true},2); for(let i=0;i<14;i++)run({},1)} o.kill=dm.dead; o.hidden=!g.ACT.list[0].g.visible; for(let i=0;i<170;i++)run({},1); o.back=!dm.dead&&g.ACT.list[0].g.visible;
       // 巡回機に触れると削られ、HUD の体力が減る
-      const pt=s.enemies.find(e=>e.type==='patrol'); g.place(pt.x); for(let i=0;i<6;i++)run({},1); o.hurt=[s.p.hp<16, g.hud.hp===s.p.hp];
+      const pt=s.enemies.find(e=>e.type==='patrol'); g.place(pt.x); for(let i=0;i<6;i++)run({},1); o.hurt=[s.p.hp<16, g.hud.hp===s.p.hp]; o.bars=g.hud.bars.length;
       // 調べる：自販機で回復、制御盤でシャッター、公衆端末で記録のパネル（読んでいる間は舞台が止まる）
       g.place(248); for(let i=0;i<100;i++)run({},1); run({interact:true},2); for(let i=0;i<20;i++)run({},1); o.heal=s.p.hp;
-      g.place(218); for(let i=0;i<10;i++)run({},1); o.prompt=g.hud.prompt&&g.hud.prompt.text; run({interact:true},2); for(let i=0;i<120;i++)run({},1); o.shutter=g.S.shutter.open>0.9;
+      g.place(218); for(let i=0;i<10;i++)run({},1); o.prompt=g.hud.prompt&&g.hud.prompt.text; g.step(1); {const q=g.hud.promptRect,fr=document.getElementById('frame');o.rect=!!q; fr.dispatchEvent(new PointerEvent('pointerdown',{clientX:q[0]+q[2]/2,clientY:q[1]+20,pointerType:'touch',bubbles:true}));} g.input(null); g.fast(3); for(let i=0;i<120;i++)run({},1); o.shutter=g.S.shutter.open>0.9;
       g.place(997); for(let i=0;i<10;i++)run({},1); run({interact:true},2); for(let i=0;i<12;i++)run({},1); o.panel=!!g.hud.panel; const f0=s.frame; for(let i=0;i<10;i++)run({},1); o.frozen=s.frame===f0;
       for(let i=0;i<8&&g.hud.panel;i++)g.hud.next(); o.closed=!g.hud.panel; o.comm=Object.keys(g.hud.said).length;
       g.place(1090); run({right:true},120); o.right=Math.round(s.p.x); g.place(40); run({left:true},120); o.left=Math.round(s.p.x);
@@ -44,8 +44,9 @@ with sync_playwright() as p:
     check('斬ると刃の光が点き、終わると消える', r['blade'] and r['bladeOff'])
     check('標的に当たる・倒すと消える・戻る', r['hit'][0] and r['kill'] and r['hidden'] and r['back'], (r['hit'], r['kill'], r['hidden'], r['back']))
     check('巡回機に触れると体力が減り、HUD に出る', r['hurt'] == [True, True], r['hurt'])
+    check('敵の体力バーが出ている', r['bars'] == 3, r['bars'])
     check('自販機で回復する', r['heal'] == 16, r['heal'])
-    check('制御盤の案内が出て、操作するとシャッターが開く', r['prompt'] == '操作する' and r['shutter'], (r['prompt'], r['shutter']))
+    check('制御盤の案内が出て、札を直接タップするとシャッターが開く', r['prompt'] == '操作する' and r['rect'] and r['shutter'], (r['prompt'], r['rect'], r['shutter']))
     check('公衆端末でパネルが開き、その間は舞台が止まり、送ると閉じる', r['panel'] and r['frozen'] and r['closed'], (r['panel'], r['frozen'], r['closed']))
     check('通信が出ている', r['comm'] >= 3, r['comm'])
     check('両端の壁で止まる', r['right'] < 1120 - 32 + 1 and r['left'] > 32 - 1, (r['left'], r['right']))
