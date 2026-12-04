@@ -48,8 +48,10 @@ function skeleton(h){
     case'hurt':case'dead':lean=-0.42;f1=[3,-2.5];f2=[-3.5,0];aF=-0.7;aB=3.7;head=-0.3;break;
   }
   // フードの男だけの姿勢（見た目だけ。v0.1.5 で一通り変えたうち、好評だったジャンプと落下だけを残した。攻撃・走り・着地は今の主人公と同じ）
+  let hdx=0.6;      // 頭を肩より前に出す量
   if(h.look){
-    if(h.kind==='rise'){lean=0.16;f1=[2.6,-6.6];f2=[-1,-5.2];aF=2.25;aB=2.7;el=0.2}            // 両膝を畳んで上がる
+    if(h.kind==='idle'&&!h.atk){lean=-0.04;hdx=-0.3;hipY+=0.5;f1=[4.2,0];f2=[-3.8,0];aF=1.28+Math.sin(h.t*0.07)*0.03;aB=1.72;el=0.38}      // 立ち：胸を張り、頭を肩の真上に、足を開いて腰を少し落とす。腕は体から少し離す
+    else if(h.kind==='rise'){lean=0.16;f1=[2.6,-6.6];f2=[-1,-5.2];aF=2.25;aB=2.7;el=0.2}            // 両膝を畳んで上がる
     else if(h.kind==='fall'){lean=0.04;f1=[3.4,-1.4];f2=[-3.6,-0.4];aF=0.2;aB=2.95;el=0.1}}    // 落下で両腕を広げる
   if(h.land>0&&h.kind!=='dash'){hipY+=h.land*0.5;f1[0]+=1;f2[0]-=1}
   let blade=null;
@@ -64,7 +66,7 @@ function skeleton(h){
   }else if(h.charge>12&&h.kind!=='hurt'&&h.kind!=='dead'){aF=2.35;blade={ang:2.6,reach:24,held:true}}
   if(h.use>=0&&!h.atk){aF=0.3-Math.sin(h.use*Math.PI)*0.6;el=0.15;lean+=0.1}      // 調べる：手前の腕を前へ伸ばす
   const sh=[hipX+Math.sin(lean)*10,hipY-Math.cos(lean)*10];
-  const hd=[sh[0]+Math.sin(lean+head)*5.2+0.6,sh[1]-Math.cos(lean+head)*5.2];
+  const hd=[sh[0]+Math.sin(lean+head)*5.2+hdx,sh[1]-Math.cos(lean+head)*5.2];
   const legF=ik(hipX+0.9,hipY,f1[0],f1[1],6.9,6.9,1),legB=ik(hipX-0.9,hipY,f2[0],f2[1],6.9,6.9,1);
   const arm=(ang,l)=>[sh[0]+Math.cos(ang+el)*4.8*l,sh[1]+Math.sin(ang+el)*4.8*l,sh[0]+Math.cos(ang)*9.2*l,sh[1]+Math.sin(ang)*9.2*l];
   return{hipX,hipY,sh,hd,legF,legB,armF:arm(aF,1),armB:arm(aB,0.95),blade,lean};
@@ -110,6 +112,7 @@ function drawHood(A,h,cx,cy,mode,gk){
   {const n=Math.max(Math.abs(sx-hx),Math.abs(sy-hy))||1;
     for(let i=0;i<=n;i++){const u=i/n,x=r(lerp(hx,sx,u)),y=r(lerp(hy-1,sy+1,u)),belt=u>0.12&&u<0.34;
       for(let d=-2;d<=2;d++){let c=K.r1;if(d===-2)c=K.r0;else if(d===1)c=K.r2;else if(d===2)c=K.i1;if(belt)c=d===-2?K.sash:K.sash2;pen(x+d,y,c)}
+      if(u>0.45){pen(x+2,y,K.r2);pen(x+3,y,u>0.9?K.r2:K.i1)}           // 胸から上を前へ 1px 厚く（胸板。無いと、頭だけが体より前に出て猫背に見えた）
       if(u>0.8)pen(x-3,y,K.r0)}}                                       // 肩まわりを 1px 広く（首の後ろに溜まるフードの布）
   for(let j=-1;j<=1;j++)for(let d=-2;d<=2;d++)pen(hx+d,hy+j,d===-2?K.r0:d===2?K.i1:K.r1);
   // 手前の脚とブーツ、手前の裾
