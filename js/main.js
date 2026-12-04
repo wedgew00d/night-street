@@ -2,7 +2,7 @@
 // 1コマの流れ：影 → 床に映す絵（舞台を上下に返して撮る）→ 舞台（低解像度＋奥行き）→ 霧と光（別の絵）→ にじみ・ぼかし → 画面の解像度で合成。
 (function () {
 'use strict';
-const VERSION = 'v0.2.1';
+const VERSION = 'v0.2.2';
 const Z = ZankoSim, C = Z.C, T = Z.T, AU = window.ZankoAudio;
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const frame = $('frame'), canvas = $('c'), R = Hero.R;
@@ -151,7 +151,9 @@ const cam = { x: sim.p.x };
 let ext = null, tSec = 0, bladeI = 0;
 function tick() {
   tSec += 1 / 60; hud.tick(1 / 60);
-  if (hud.panel) { readInput(); return; }             // 記録を読んでいる間は、舞台の時間を止める（雨と光は動きつづける）
+  if (hud.panel) { readInput();                       // 記録を読んでいる間は、舞台の時間を止める（雨と光は動きつづける）
+    if (padEdge.close) { hud.close(); padBlock = true; } else if (padEdge.next) { hud.next(); padBlock = true; }      // パッド：×・□・△・十字キー上で送る、○・OPTIONS で閉じる
+    return; }
   const inp = readInput();
   Z.step(sim, inp); story();
   for (const e of sim.events) { Hero.fxEvent(e, A); onEvent(e); if (AU && e.t !== 'talk') try { AU.event(e); } catch (_) { } }
@@ -216,6 +218,8 @@ function draw() {
 const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'jump', KeyK: 'jump', KeyX: 'jump', KeyJ: 'attack', KeyZ: 'attack', ShiftLeft: 'dash', ShiftRight: 'dash', KeyL: 'dash', KeyC: 'dash', KeyE: 'interact', KeyW: 'interact', ArrowUp: 'interact', KeyF: 'interact' };
 const held = { left: false, right: false, jump: false, dash: false, attack: false, interact: false }, latch = { jump: 0, dash: 0, attack: 0, interact: 0 };
 let tapDash = null, lastTap = { dir: 0, at: 0 }, dashLatch = 0, rmbRecent = 0, padSeen = false;
+let fakePad = null;
+let padPrev = { next: false, close: false }, padEdge = { next: false, close: false }, padBlock = false;   // パッドの「押した瞬間」（記録のパネルの文字送り用）
 const mouse = { attack: false, jump: false };
 function wake() { if (AU && !AU.ready) try { AU.start(); AU.setPlay(true); } catch (_) { } rainSound(); }
 addEventListener('keydown', e => { const act = KEYMAP[e.code]; if (act) e.preventDefault(); if (e.repeat) return; wake();
@@ -268,11 +272,14 @@ function readInput() {
   const tt = {}; for (const act of pointers.values()) if (act) { inp[act] = true; tt[act] = true; }
   if (tt.dash) inp.autoDash = true;
   if (isTouch) showButtons(tt);
-  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  const pads = fakePad ? [fakePad] : navigator.getGamepads ? navigator.getGamepads() : []; let pNext = false, pClose = false;
   for (const g of pads) { if (!g) continue; const b = i => g.buttons[i] && g.buttons[i].pressed;
+    if (b(0) || b(2) || b(3) || b(12)) pNext = true; if (b(1) || b(9)) pClose = true;
     if (b(14) || g.axes[0] < -0.5) inp.left = true; if (b(15) || g.axes[0] > 0.5) inp.right = true;
+    if (padBlock) continue;                    // パネルを送った・閉じたボタンは、離すまでプレイの入力にしない（閉じた瞬間に跳ねたり斬ったりしない）
     if (b(0)) inp.jump = true; if (b(2)) inp.attack = true; if (b(1) || b(5) || b(7)) inp.dash = true; if (b(3) || b(12)) inp.interact = true;
     if (!padSeen && (b(0) || b(1) || b(2))) { padSeen = true; wake(); } }
+  padEdge = { next: pNext && !padPrev.next, close: pClose && !padPrev.close }; padPrev = { next: pNext, close: pClose }; if (padBlock && !pNext && !pClose) padBlock = false;
   for (const k in latch) if (latch[k] > 0) { inp[k] = true; latch[k]--; }
   if (tapDash) { const dir = (inp.right ? 1 : 0) - (inp.left ? 1 : 0); if (dir !== tapDash.dir) tapDash = null; else inp.dash = inp.autoDash = true; }
   if (inp.left && inp.right) { inp.left = lastTap.dir < 0; inp.right = lastTap.dir > 0; }
@@ -299,7 +306,7 @@ let fps = 0, fpsN = 0, fpsT = performance.now();
 function info() { $('ver').innerHTML = '夜の街ルック試作 ' + VERSION + '<span>' + fps + 'fps ・ ' + W + '×' + H + ' → ' + (W * FS) + '×' + (H * FS) + (HALF ? '' : ' ・ 8bit') + '</span>'; }
 
 window.__game = { get sim() { return sim; }, hud, ACT, project, FX, see(v) { SEE = v; }, seeNow() { return SEE; }, fxUI, S, F, cam, get view() { return [W, H, FS]; },
-  step(n) { for (let i = 0; i < (n || 1); i++) tick(); update(); draw(); hud.draw(); }, fast(n) { for (let i = 0; i < (n || 1); i++) { tick(); update(); } draw(); hud.draw(); }, input(k) { ext = k; }, place(x) { sim.p.x = x; cam.x = x; A.lastX = x; A.pony.init = false; A.chest.init = false; }, layout };
+  step(n) { for (let i = 0; i < (n || 1); i++) tick(); update(); draw(); hud.draw(); }, fast(n) { for (let i = 0; i < (n || 1); i++) { tick(); update(); } draw(); hud.draw(); }, pad(btns) { fakePad = btns ? { axes: [0, 0], buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: btns.includes(i) })) } : null; }, input(k) { ext = k; }, place(x) { sim.p.x = x; cam.x = x; A.lastX = x; A.pony.init = false; A.chest.init = false; }, layout };
 let last = performance.now(), acc = 0;
 function loop(now) {
   requestAnimationFrame(loop);                          // 先に次のコマを予約する（途中で落ちても止まらない）

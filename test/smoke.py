@@ -31,7 +31,10 @@ with sync_playwright() as p:
       g.place(248); for(let i=0;i<100;i++)run({},1); run({interact:true},2); for(let i=0;i<20;i++)run({},1); o.heal=s.p.hp;
       g.place(218); for(let i=0;i<10;i++)run({},1); o.prompt=g.hud.prompt&&g.hud.prompt.text; g.step(1); {const q=g.hud.promptRect,fr=document.getElementById('frame');o.rect=!!q; fr.dispatchEvent(new PointerEvent('pointerdown',{clientX:q[0]+q[2]/2,clientY:q[1]+20,pointerType:'touch',bubbles:true}));} g.input(null); g.fast(3); for(let i=0;i<120;i++)run({},1); o.shutter=g.S.shutter.open>0.9;
       g.place(997); for(let i=0;i<10;i++)run({},1); run({interact:true},2); for(let i=0;i<12;i++)run({},1); o.panel=!!g.hud.panel; const f0=s.frame; for(let i=0;i<10;i++)run({},1); o.frozen=s.frame===f0;
-      for(let i=0;i<8&&g.hud.panel;i++)g.hud.next(); o.closed=!g.hud.panel; o.comm=Object.keys(g.hud.said).length;
+      // パッドで送る：△で開いたまま押しっぱなしでは進まず、離して×を押すたびに1つ進む。最後のページで閉じ、その×では跳ばない
+      g.input(null); const pg0=g.hud.panel.i; g.pad([3]); g.fast(6); o.padHold=g.hud.panel.i===pg0; g.pad([]); g.fast(2);
+      let presses=0; while(g.hud.panel&&presses<12){g.pad([0]); g.fast(2); g.pad([]); g.fast(2); presses++} o.padNext=[!g.hud.panel,presses]; g.pad([0]); g.fast(1); g.pad(null); o.noJump=s.p.y===352; g.fast(3);
+      o.closed=!g.hud.panel; o.comm=Object.keys(g.hud.said).length;
       g.place(1090); run({right:true},120); o.right=Math.round(s.p.x); g.place(40); run({left:true},120); o.left=Math.round(s.p.x);
       o.fx=[g.FX.on,g.FX.dofFront]; o.see=g.seeNow();
       for(const k of ['refl','shadow','rim','atmo','rain','bloom','dof','grade','hud']){g.FX[k]=false;g.step(2);g.FX[k]=true}
@@ -48,6 +51,7 @@ with sync_playwright() as p:
     check('自販機で回復する', r['heal'] == 16, r['heal'])
     check('制御盤の案内が出て、札を直接タップするとシャッターが開く', r['prompt'] == '操作する' and r['rect'] and r['shutter'], (r['prompt'], r['rect'], r['shutter']))
     check('公衆端末でパネルが開き、その間は舞台が止まり、送ると閉じる', r['panel'] and r['frozen'] and r['closed'], (r['panel'], r['frozen'], r['closed']))
+    check('パッドで文字送りができる（押しっぱなしでは進まない、閉じた押下では跳ばない）', r['padHold'] and r['padNext'][0] and 3 <= r['padNext'][1] <= 6 and r['noJump'], (r['padHold'], r['padNext'], r['noJump']))
     check('通信が出ている', r['comm'] >= 3, r['comm'])
     check('両端の壁で止まる', r['right'] < 1120 - 32 + 1 and r['left'] > 32 - 1, (r['left'], r['right']))
     check('演出は入、手前のボケは切、見え方は 2 で始まる', r['fx'] == [True, False] and r['see'] == 2, (r['fx'], r['see']))
