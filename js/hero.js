@@ -26,11 +26,9 @@ function lineFB(x0,y0,x1,y1,c){x0=Math.round(x0);y0=Math.round(y0);x1=Math.round
 let simT=0;
 function windAmp(t,x){const g=Math.sin(t*0.45-x*0.006)+0.6*Math.sin(t*0.19-x*0.0023+1.3);return g<0.15?0:g<0.95?1:g<1.35?2:3}
 const SWEEP={s1:[-2.2,0.95,31],s2:[1.25,-1.95,34],s3:[-2.75,1.3,43],air:[-2.45,1.35,37],dash:[-1.0,0.6,43],wall:[-2.2,1.0,33],charge:[-3.05,1.5,53]};
-// フードの男の振り：一段目は横薙ぎ、二段目は返し、三段目は踏みこんで斬り上げ。空中と溜めも下から上へ。届く距離は当たり判定に合わせて今の主人公とほぼ同じ
-const SWEEP_H={s1:[-0.8,0.62,34],s2:[0.75,-1.05,35],s3:[1.35,-2.55,43],air:[1.3,-2.3,37],dash:[-0.5,0.38,45],wall:[-2.2,1.0,33],charge:[1.55,-3.0,53]};
 const R={t:0,parts:[],shake:0,cam:{x:0,y:0}};let ACT=[];
-function sweepAngle(atk,look){const a=ATK[atk.id],sw=(look?SWEEP_H:SWEEP)[atk.id],u=clamp((atk.f-a.act[0]+1)/(a.act[1]-a.act[0]-1),0,1);
-  return{ang:lerp(sw[0],sw[1],1-Math.pow(1-u,3)),u,from:sw[0],reach:sw[2],dir:sw[1]>=sw[0]?1:-1}}
+function sweepAngle(atk){const a=ATK[atk.id],sw=SWEEP[atk.id],u=clamp((atk.f-a.act[0]+1)/(a.act[1]-a.act[0]-1),0,1);
+  return{ang:lerp(sw[0],sw[1],1-Math.pow(1-u,3)),u,from:sw[0],reach:sw[2]}}
 function ik(ax,ay,bx,by,l1,l2,bend){let dx=bx-ax,dy=by-ay,d=Math.hypot(dx,dy)||0.001;const max=l1+l2-0.02;
   if(d>max){bx=ax+dx/d*max;by=ay+dy/d*max;dx=bx-ax;dy=by-ay;d=max}
   const a=Math.atan2(dy,dx),k=Math.acos(clamp((l1*l1+d*d-l2*l2)/(2*l1*d),-1,1));
@@ -49,29 +47,17 @@ function skeleton(h){
     case'slide':hipX=-1.6;lean=-0.14;f1=[-3.2,-0.5];f2=[-4.6,-7];aF=1.25;aB=4.0;head=0.25;break;
     case'hurt':case'dead':lean=-0.42;f1=[3,-2.5];f2=[-3.5,0];aF=-0.7;aB=3.7;head=-0.3;break;
   }
-  const M=!!h.look;      // フードの男：動きの見た目だけを変える（ルールと当たり判定は同じ）
-  if(M)switch(h.kind){
-    case'idle':lean=0.1;head=0.14;aF=1.72+Math.sin(h.t*0.07)*0.03;aB=1.98;f1=[3.4,0];f2=[-3,0];break;                                   // 少し前かがみ、手は下げる
-    case'run':hipY=-11.4-Math.abs(Math.cos(th))*0.9;lean=0.44;head=-0.2;aF=2.72+Math.sin(th)*0.12;aB=2.9-Math.sin(th)*0.12;el=0.12;break;   // 腕を振らず、両腕を後ろに流して低く走る
-    case'dash':hipY=-7.6;lean=1.06;f1=[9,0];f2=[-12,-1];aF=1.18;aB=3.2;head=-0.62;el=0.1;break;                                          // 深く倒し、手前の手を地面すれすれに
-    case'airdash':hipY=-9;lean=0.95;head=-0.6;break;
-    case'rise':lean=0.16;f1=[2.6,-6.6];f2=[-1,-5.2];aF=2.25;aB=2.7;el=0.2;break;                                                          // 両膝を畳む
-    case'fall':lean=0.04;f1=[3.4,-1.4];f2=[-3.6,-0.4];aF=0.2;aB=2.95;el=0.1;break;                                                        // 両腕を広げる
-  }
-  if(h.land>0&&h.kind!=='dash'){
-    if(M&&!h.atk){const k=h.land/6;hipY+=k*5.2;lean=lerp(lean,0.8,k);aF=lerp(aF,1.42,k);aB=lerp(aB,2.95,k);head=lerp(head,-0.45,k);el=lerp(el,0.1,k);f1[0]+=2*k;f2[0]-=2*k}   // 片手を地面に付いて沈む
-    else{hipY+=h.land*0.5;f1[0]+=1;f2[0]-=1}}
+  if(h.land>0&&h.kind!=='dash'){hipY+=h.land*0.5;f1[0]+=1;f2[0]-=1}
   let blade=null;
   if(h.atk){
-    const a=ATK[h.atk.id],sw=sweepAngle(h.atk,h.look),wind=clamp(h.atk.f/Math.max(1,a.act[0]),0,1);
+    const a=ATK[h.atk.id],sw=sweepAngle(h.atk),wind=clamp(h.atk.f/Math.max(1,a.act[0]),0,1);
     aF=sw.ang;blade={ang:sw.ang,reach:sw.reach};el=0.12;
-    const swing=(sw.u-0.5)*(M?sw.dir:(h.atk.id==='s2'?-1:1));
+    const swing=(sw.u-0.5)*(h.atk.id==='s2'?-1:1);
     lean+=0.1+swing*0.34*wind;aB=2.6-swing*0.7;
     if(h.kind==='idle'||h.kind==='run'){const big=a.heavy?1:0;
-      f1=[5.6+big*2+sw.u*1.2,0];f2=[-5-big*1.5,0];hipY=-11.4+big*0.8;hipX=0.6+sw.u*(big?3:1.4);
-      if(M){hipY+=h.atk.id==='s1'?1.2:big?(1-sw.u)*2.4:0.4;f1[0]+=big?2:0.6;hipX+=big?sw.u*1.5:0}}      // 横薙ぎは腰を落とし、斬り上げは沈んだ所から伸び上がる
+      f1=[5.6+big*2+sw.u*1.2,0];f2=[-5-big*1.5,0];hipY=-11.4+big*0.8;hipX=0.6+sw.u*(big?3:1.4)}
     else if(h.kind==='rise'||h.kind==='fall'){f1=[3.2,-5];f2=[-3.4,-2.6]}
-  }else if(h.charge>12&&h.kind!=='hurt'&&h.kind!=='dead'){if(M){aF=0.25;aB=1.1;el=0.1;blade={ang:-1.32,reach:23,held:true}}else{aF=2.35;blade={ang:2.6,reach:24,held:true}}}      // フードの男は、刃を体の前に立てて構える
+  }else if(h.charge>12&&h.kind!=='hurt'&&h.kind!=='dead'){aF=2.35;blade={ang:2.6,reach:24,held:true}}
   if(h.use>=0&&!h.atk){aF=0.3-Math.sin(h.use*Math.PI)*0.6;el=0.15;lean+=0.1}      // 調べる：手前の腕を前へ伸ばす
   const sh=[hipX+Math.sin(lean)*10,hipY-Math.cos(lean)*10];
   const hd=[sh[0]+Math.sin(lean+head)*5.2+0.6,sh[1]-Math.cos(lean+head)*5.2];
@@ -242,12 +228,12 @@ function actorStep(A,s){
   else if(p.airDashT>0)kind='airdash';else if(!p.ground)kind=p.vy<0?'rise':'fall';else if(p.dashT>0)kind='dash';else if(Math.abs(p.vx)>0.1)kind='run';
   if(kind==='run')A.phase+=Math.abs(moved)/24*TAU;else if(kind!=='dash')A.phase=0;
   if(A.landT>0)A.landT--;
-  const pose={x:p.x+A.ox,y:p.y,face:p.face,kind,phase:A.phase,t:R.t,vy:p.vy,atk:p.atk?{id:p.atk.id,f:p.atk.f}:null,look:A.look,charge:p.charge,inv:p.inv,land:A.landT,use:p.act?p.act.f/16:-1};
+  const pose={x:p.x+A.ox,y:p.y,face:p.face,kind,phase:A.phase,t:R.t,vy:p.vy,atk:p.atk?{id:p.atk.id,f:p.atk.f}:null,charge:p.charge,inv:p.inv,land:A.landT,use:p.act?p.act.f/16:-1};
   A.pose=pose;const sk=skeleton(pose);
   // 剣閃：振っている間は刃に追従し、終わった所で消えていく
   const live=A.arcs.find(a=>a.live);
   if(p.atk&&p.atk.f>=ATK[p.atk.id].act[0]-1){
-    const sw=sweepAngle(p.atk,A.look);
+    const sw=sweepAngle(p.atk);
     if(live&&live.key===p.atk)live.to=sw.ang;
     else{if(live)live.live=false;A.arcs.push({key:p.atk,live:true,x:pose.x,y:p.y,face:p.face,from:sw.from,to:sw.ang,reach:sw.reach*S,heavy:!!ATK[p.atk.id].heavy,fade:0,sx:1.2,sy:-22*S})}
     const cur=A.arcs[A.arcs.length-1];cur.x=pose.x;cur.y=p.y;cur.face=p.face;cur.sx=sk.sh[0]*S;cur.sy=sk.sh[1]*S;
