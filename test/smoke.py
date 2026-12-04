@@ -57,6 +57,8 @@ with sync_playwright() as p:
     check('演出は入、手前のボケは切、見え方は 2 で始まる', r['fx'] == [True, False] and r['see'] == 2, (r['fx'], r['see']))
     check('絵が出ている（真っ黒でも真っ白でもない）', 8 < r['mean'] < 150 and r['max'] > 120, (round(r['mean'], 1), round(r['max'], 1)))
     check('項目を1つずつ切り替えてもエラーなし', not errs, errs[:3])
+    h = pg.evaluate("""()=>{const g=window.__game,b=document.getElementById('heroBtn'),o=[];b.click();g.input({right:true});g.fast(20);g.input({});g.fast(5);o.push(g.hero.look,b.textContent);b.click();g.fast(3);o.push(g.hero.look||'',b.textContent);return o}""")
+    check('キャラのボタンで、フードの男と今の主人公が替わる', h == ['white', 'キャラ：フードの男', '', 'キャラ：今の主人公'] and not errs, (h, errs[:2]))
     pg.close()
     # 読みこみの瞬間に大きさ 0 の枠（アーティファクトで起きる条件）
     pg = b.new_page(viewport={'width': 1000, 'height': 500}); errs2 = []

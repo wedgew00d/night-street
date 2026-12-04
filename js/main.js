@@ -2,7 +2,7 @@
 // 1コマの流れ：影 → 床に映す絵（舞台を上下に返して撮る）→ 舞台（低解像度＋奥行き）→ 霧と光（別の絵）→ にじみ・ぼかし → 画面の解像度で合成。
 (function () {
 'use strict';
-const VERSION = 'v0.2.3';
+const VERSION = 'v0.2.4';
 const Z = ZankoSim, C = Z.C, T = Z.T, AU = window.ZankoAudio;
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const frame = $('frame'), canvas = $('c'), R = Hero.R;
@@ -224,6 +224,7 @@ const mouse = { attack: false, jump: false };
 function wake() { if (AU && !AU.ready) try { AU.start(); AU.setPlay(true); } catch (_) { } rainSound(); }
 addEventListener('keydown', e => { const act = KEYMAP[e.code]; if (act) e.preventDefault(); if (e.repeat) return; wake();
   if (hud.panel) { if (act === 'interact' || act === 'attack' || act === 'jump' || e.code === 'Enter') hud.next(); else if (e.code === 'Escape') hud.close(); return; }
+  if (e.code === 'KeyH') { setHero(); return; }
   if (e.code === 'KeyP') { FX.on = !FX.on; fxUI(); return; }
   if (e.code === 'KeyM' && AU) { AU.setVol('bgm', AU.vol.bgm > 0 ? 0 : 50); return; }
   if (e.code === 'F3') { e.preventDefault(); $('ver').classList.toggle('more'); return; }
@@ -302,6 +303,10 @@ function fxUI() { const box = $('fxList'); box.innerHTML = '';
   const hint = document.createElement('div'); hint.className = 'shint'; hint.textContent = '後ろの霧・縁の光の下限・服の暗部の3つを一緒に動かす'; box.appendChild(hint);
   $('fxBtn').textContent = '演出：' + (FX.on ? 'ON' : 'OFF'); }
 $('fxBtn').addEventListener('click', () => $('fxPanel').classList.toggle('show'));
+// 操作キャラの切り替え（H キー／右上のボタン）。骨組みと当たり判定は同じなので、その場で見た目だけ替わる。選択は保存しない。?hero=white で最初からフードの男
+function setHero(look) { if (arguments.length === 0) look = A.look ? undefined : 'white'; A.look = look; A.tailA.init = A.tailB.init = A.pony.init = A.chest.init = false; $('heroBtn').textContent = 'キャラ：' + (look ? 'フードの男' : '今の主人公'); }
+$('heroBtn').addEventListener('click', () => setHero());
+if (/[?&]hero=white/.test(location.search)) setHero('white');
 // 全画面（スマホ用。使えない環境ではボタンを出さない）
 { const fsBtn = $('fsBtn'), el = document.documentElement, can = !!(document.fullscreenEnabled && el.requestFullscreen), isFs = () => !!document.fullscreenElement;
   const show = () => { fsBtn.textContent = '全画面：' + (isFs() ? 'ON' : 'OFF'); };
@@ -313,7 +318,7 @@ $('fxBtn').addEventListener('click', () => $('fxPanel').classList.toggle('show')
 let fps = 0, fpsN = 0, fpsT = performance.now();
 function info() { $('ver').innerHTML = '夜の街ルック試作 ' + VERSION + '<span>' + fps + 'fps ・ ' + W + '×' + H + ' → ' + (W * FS) + '×' + (H * FS) + (HALF ? '' : ' ・ 8bit') + '</span>'; }
 
-window.__game = { get sim() { return sim; }, hud, ACT, project, FX, see(v) { SEE = v; }, seeNow() { return SEE; }, fxUI, S, F, cam, get view() { return [W, H, FS]; },
+window.__game = { get sim() { return sim; }, get hero() { return A; }, hud, ACT, project, FX, see(v) { SEE = v; }, seeNow() { return SEE; }, fxUI, S, F, cam, get view() { return [W, H, FS]; },
   step(n) { for (let i = 0; i < (n || 1); i++) tick(); update(); draw(); hud.draw(); }, fast(n) { for (let i = 0; i < (n || 1); i++) { tick(); update(); } draw(); hud.draw(); }, pad(btns) { fakePad = btns ? { axes: [0, 0], buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: btns.includes(i) })) } : null; }, input(k) { ext = k; }, place(x) { sim.p.x = x; cam.x = x; A.lastX = x; A.pony.init = false; A.chest.init = false; }, layout };
 let last = performance.now(), acc = 0;
 function loop(now) {

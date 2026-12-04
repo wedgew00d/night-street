@@ -43,4 +43,7 @@
   #fsBtn{position:absolute;right:12px;top:44px;display:none;font:inherit;font-size:12px;letter-spacing:.08em;color:#d8ffe8;background:rgba(8,12,22,.5);
     border:1px solid rgba(216,255,232,.35);border-radius:14px;padding:4px 12px}
   body.touch #fsBtn{display:block}
+  #heroBtn{position:absolute;right:12px;top:44px;font:inherit;font-size:12px;letter-spacing:.08em;color:#ffe0d8;background:rgba(8,12,22,.5);
+    border:1px solid rgba(255,224,216,.35);border-radius:14px;padding:4px 12px}
+  body.touch #heroBtn{top:78px}
   #fxPanel{z-index:5}

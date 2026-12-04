@@ -6,13 +6,13 @@ const Z = G.ZankoSim, T = Z.T, C = Z.C, ATK = Z.ATK;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t, TAU=Math.PI*2;
 const BAYER=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
 const bay=(x,y)=>BAYER[((y&3)<<2)|(x&3)];
-const P={CK0:1,CK1:2,CK2:3,SC1:4,SC2:5,INK:6,NV0:7,NV1:8,NV2:9,SK0:10,SK1:11,HR0:12,HR1:13,HR2:14,DUST:15,
+const P={CK0:1,CK1:2,CK2:3,SC1:4,SC2:5,INK:6,NV0:7,NV1:8,NV2:9,SK0:10,SK1:11,HR0:12,HR1:13,HR2:14,DUST:15,LTH:16,BK0:17,FACE:18,
   BLW:20,BL1:21,BL2:22,BL3:23,SBW:24,SB1:25,SB2:26,SB3:27,AMB:28,RED:29};          // 20 以上は光る色
 const hex=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
 const COL=[];const setc=(k,h)=>COL[P[k]]=hex(h);
 setc('CK0','#8f8794');setc('CK1','#d6cdb8');setc('CK2','#f6f0de');setc('SC1','#c6402c');setc('SC2','#f27c48');setc('INK','#1a1628');
 setc('NV0','#1c2440');setc('NV1','#2c3c68');setc('NV2','#4a6498');setc('SK0','#c08a74');setc('SK1','#f0c4a4');
-setc('HR0','#7c88a8');setc('HR1','#c4cce0');setc('HR2','#f4f6ff');setc('DUST','#8a8f9c');
+setc('HR0','#7c88a8');setc('HR1','#c4cce0');setc('HR2','#f4f6ff');setc('DUST','#8a8f9c');setc('LTH','#5c3c34');setc('BK0','#33252f');setc('FACE','#2a2032');
 setc('BLW','#ffffff');setc('BL1','#a8f6ff');setc('BL2','#52d6ff');setc('BL3','#2a86d0');
 setc('AMB','#ffb84d');setc('RED','#ff6a4a');
 setc('SBW','#ffffff');setc('SB1','#a8f6ff');setc('SB2','#52d6ff');setc('SB3','#2a86d0');
@@ -71,7 +71,7 @@ function headPos(A,sk){return A.big?[sk.sh[0]+(sk.hd[0]-sk.sh[0])*1.4,sk.sh[1]+(
 function mkChain(n,seg){return{n,seg,init:false,p:Array.from({length:n},()=>({x:0,y:0,px:0,py:0}))}}
 R.bangs=false;R.eye=5;
 R.bangs=false;R.eye=5;
-function mkActor(S,ox){return{S,ox:ox||0,pony:mkChain(8,2.3*S),chest:{x:0,y:0,vx:0,vy:0,ox:0,oy:0,init:false},arcs:[],ghosts:[],phase:0,lastX:0,landT:0,pose:null}}
+function mkActor(S,ox){return{S,ox:ox||0,pony:mkChain(8,2.3*S),tailA:mkChain(5,2.3),tailB:mkChain(5,2.1),chest:{x:0,y:0,vx:0,vy:0,ox:0,oy:0,init:false},arcs:[],ghosts:[],phase:0,lastX:0,landT:0,pose:null}}
 function simChain(ch,ax,ay,g,wind,floor){const p=ch.p;
   if(!ch.init){ch.init=true;for(let i=0;i<ch.n;i++){p[i].x=p[i].px=ax;p[i].y=p[i].py=ay+i*ch.seg}}
   p[0].x=ax;p[0].y=ay;
@@ -79,8 +79,65 @@ function simChain(ch,ax,ay,g,wind,floor){const p=ch.p;
   for(let k=0;k<3;k++)for(let i=1;i<ch.n;i++){const a=p[i-1],b=p[i];let dx=b.x-a.x,dy=b.y-a.y;const d=Math.hypot(dx,dy)||0.001,e=(d-ch.seg)/d;b.x-=dx*e;b.y-=dy*e;if(b.y>floor)b.y=floor}
 }
 const S3=[[-1,-1],[0,-1],[1,-1],[-1,0],[0,0],[1,0],[-1,1],[0,1],[1,1]],S2=[[0,0],[1,0],[0,1],[1,1]],S1=[[0,0]];
+// ---- フードの男（約32px）。pixel-field v0.1.4 の drawHood をそのまま持ってきたもの。骨組みと動きは今の主人公と同じで、置くドットだけが違う ----
+// 見分けの印：前に突き出たフードのつば（目の代わりの「前に出る形」）、腰の後ろに垂れる裾2枚（紐の物理）、腰の帯と前に垂れる結び、手前の腕の籠手
+const HOOD=["...LLL...","..LLLLL..",".HHLLLLL.",".hHHHLLLL",".hHHHFFS.",".hHHHfSS.","..hHHsS..","..hhH...."];
+const LOOKS={      // 白いローブ・濃紺の服・赤い帯・茶の籠手とブーツ（pixel-field v0.1.4 で採用したファンタジー風）
+  white:{r0:P.CK0,r1:P.CK1,r2:P.CK2,i0:P.NV0,i1:P.NV1,sash:P.SC1,sash2:P.SC2,b0:P.BK0,b1:P.LTH,gl:P.LTH,sashLen:7,sleeve:'wide',tn:5}};
+function drawHood(A,h,cx,cy,mode,gk){
+  const K=LOOKS[A.look],sk=skeleton(h),f=h.face,X0=Math.round(h.x)-cx,Y0=Math.round(h.y)-cy-1;
+  const pen=(lx,ly,c)=>{const x=X0+f*lx,y=Y0+ly;if(mode===1){if(((x+y)&1)&&bay(x,y)<gk)put(x,y,P.BL3,5)}else put(x,y,mode===2?P.BLW:c,5)};
+  const seg=(x0,y0,x1,y1,st,c,c2,cut)=>{x0=Math.round(x0);y0=Math.round(y0);x1=Math.round(x1);y1=Math.round(y1);
+    const dx=Math.abs(x1-x0),dy=-Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1;let e=dx+dy,n=0;const tot=Math.max(dx,-dy)||1;
+    for(;n<60;n++){const col=(c2&&n/tot>=cut)?c2:c;for(const o of st)pen(x0+o[0],y0+o[1],col);
+      if(x0===x1&&y0===y1)break;const e2=2*e;if(e2>=dy){e+=dy;x0+=sx}if(e2<=dx){e+=dx;y0+=sy}}};
+  const r=Math.round,hx=r(sk.hipX),hy=r(sk.hipY),sx=r(sk.sh[0]),sy=r(sk.sh[1]),kx=sx+r(sk.hd[0]-sk.sh[0]),ky=sy+r(sk.hd[1]-sk.sh[1])+1;   // 頭は「丸めた肩」からの決まった距離（首の件と同じ置き方）
+  // 裾（世界の座標で持つので pen を通さない）。w：付け根の幅
+  // 線ではなく四角い判を並べて、布の幅を出す（線だと紐に見えた）。後ろ側と下側の縁は暗い色
+  const tail=(ch,c,edge,w)=>{if(mode===1)return;const pp=ch.p;for(let i=1;i<K.tn;i++){const ww=i>K.tn-3?w-1:w,ax=Math.round(pp[i-1].x)-cx,ay=Math.round(pp[i-1].y)-cy,bx=Math.round(pp[i].x)-cx,by=Math.round(pp[i].y)-cy,n=Math.max(Math.abs(bx-ax),Math.abs(by-ay))||1;
+    for(let j=0;j<=n;j++){const x=Math.round(ax+(bx-ax)*j/n),y=Math.round(ay+(by-ay)*j/n);
+      for(let u=0;u<ww;u++)for(let v=0;v<ww;v++)put(x-f*u,y+v,mode===2?P.BLW:(u===ww-1||(v===ww-1&&ww>2)?edge:c),5)}}};
+  // 奥の腕、奥の裾、奥の脚
+  seg(sx,sy,sk.armB[0],sk.armB[1],S2,K.r0);seg(sk.armB[0],sk.armB[1],sk.armB[2],sk.armB[3],S2,K.r0);pen(r(sk.armB[2]),r(sk.armB[3]),P.SK0);
+  tail(A.tailB,K.r0,K.r0,2);
+  seg(hx-1,hy,sk.legB[0],sk.legB[1],S3,K.i0);seg(sk.legB[0],sk.legB[1],sk.legB[2],sk.legB[3]-1,S3,K.i0,K.b0,0.4);
+  {const fx=r(sk.legB[2]),fy=r(sk.legB[3]);for(let i=0;i<=2;i++){pen(fx+i,fy,K.b0);if(i<2)pen(fx+i,fy-1,K.b0)}}
+  // 胴：ローブ。前は開いていて、中の服が1列見える。腰に帯
+  {const n=Math.max(Math.abs(sx-hx),Math.abs(sy-hy))||1;
+    for(let i=0;i<=n;i++){const u=i/n,x=r(lerp(hx,sx,u)),y=r(lerp(hy-1,sy+1,u)),belt=u>0.12&&u<0.34;
+      for(let d=-2;d<=2;d++){let c=K.r1;if(d===-2)c=K.r0;else if(d===1)c=K.r2;else if(d===2)c=K.i1;if(belt)c=d===-2?K.sash:K.sash2;pen(x+d,y,c)}
+      if(u>0.8)pen(x-3,y,K.r0)}}                                       // 肩まわりを 1px 広く（首の後ろに溜まるフードの布）
+  for(let j=-1;j<=1;j++)for(let d=-2;d<=2;d++)pen(hx+d,hy+j,d===-2?K.r0:d===2?K.i1:K.r1);
+  // 手前の脚とブーツ、手前の裾
+  seg(hx+1,hy,sk.legF[0],sk.legF[1],S3,K.i1);
+  seg(sk.legF[0],sk.legF[1],sk.legF[2],sk.legF[3]-1,S3,K.i1,K.b1,0.4);
+  {const fx=r(sk.legF[2]),fy=r(sk.legF[3]);for(let i=-1;i<=3;i++){pen(fx+i,fy,K.b1);if(i<3)pen(fx+i,fy-1,K.b1)}pen(fx-1,fy,K.b0)}
+  // 腰から腿にかかるローブの裾（前は開けて、脚の動きを見せる）
+  for(let j=1;j<=4;j++)for(let d=-3;d<=(j>2?0:1);d++)pen(hx+d,hy+j,d===-3||j===4?K.r0:d>=0&&j<3?K.r2:K.r1);
+  tail(A.tailA,K.r1,K.r0,3);
+  if(K.strap){const mx=r((hx+1+sk.legF[0])/2),my=r((hy+sk.legF[1])/2)+1;for(let d=-1;d<=1;d++)pen(mx+d,my,P.INK)}      // 腿のベルト
+  // 帯の結びが前に垂れる（目の代わりの「前に出る形」の2つ目）。長い版は、走りと落下で先が後ろへ流れる
+  {const sway=h.kind==='run'?-1:h.kind==='dash'||h.kind==='airdash'?-2:h.kind==='fall'?-1:0;
+    for(let j=0;j<K.sashLen;j++){const o=j>3?sway:j>1?Math.sign(sway)*(Math.abs(sway)>1?1:0):0,y=h.kind==='rise'&&j>3?hy-1+3-(j-3):hy-1+j;
+      pen(hx+3+o,y,j===K.sashLen-1?K.sash:j%3===1?K.sash:K.sash2);if(j<2)pen(hx+2+o,y,K.sash)}}
+  // フード：顔はあごだけ肌。目はつばの影の中
+  {const C={L:K.r2,H:K.r1,h:K.r0,F:P.FACE,f:P.SK0,S:P.SK1,s:P.SK0};
+    for(let j=0;j<8;j++)for(let i=0;i<9;i++){const ch=HOOD[j][i];if(ch!=='.')pen(kx+i-4,ky+j-4,C[ch])}}
+  // 手前の腕：広い袖、前腕に籠手
+  seg(sx,sy,sk.armF[0],sk.armF[1],S2,K.r2);
+  if(K.sleeve==='wide'){const ex=sk.armF[0],ey=sk.armF[1],mx=lerp(ex,sk.armF[2],0.5),my=lerp(ey,sk.armF[3],0.5);
+    seg(ex,ey,sk.armF[2],sk.armF[3],S2,K.gl);seg(ex,ey,mx,my,S3,K.r1);pen(r(mx),r(my)+2,K.r0);pen(r(mx)-1,r(my)+2,K.r0)}      // 肘から先へ広がる袖。袖口の下に影
+  else{pen(r(sk.armF[0]),r(sk.armF[1])+1,K.r0);seg(sk.armF[0],sk.armF[1],sk.armF[2],sk.armF[3],S2,P.SK0,K.gl,0.35)}                    // まくった袖：肘に折り返し、前腕は素肌から籠手
+  {const ax=r(sk.armF[2]),ay=r(sk.armF[3]);for(const o of S2)pen(ax+o[0],ay+o[1],P.SK1)}
+  let tip=null;
+  if(sk.blade&&mode!==1){const b=sk.blade,ax=sk.armF[2],ay=sk.armF[3],tx=sk.sh[0]+Math.cos(b.ang)*b.reach,ty=sk.sh[1]+Math.sin(b.ang)*b.reach;
+    seg(ax,ay,tx,ty,S3,b.held?P.SB3:P.SB2);seg(ax,ay,tx,ty,S2,b.held?P.SB2:P.SB1);seg(ax,ay,tx,ty,S1,b.held?P.SB1:P.SBW);
+    tip=[X0+f*r((ax+tx)/2),Y0+r((ay+ty)/2),b.held];}
+  return{sk,tip};
+}
 function drawHero(A,h,cx,cy,mode,gk){      // mode 0:通常 1:残像（市松で水色） 2:白く光る
   if(A.S>1)return drawHeroBig(A,h,cx,cy,mode,gk);
+  if(A.look)return drawHood(A,h,cx,cy,mode,gk);
   const pony=A.pony;
   const sk=skeleton(h),f=h.face,X0=Math.round(h.x)-cx,Y0=Math.round(h.y)-cy-1;
   const pen=(lx,ly,c)=>{const x=X0+f*lx,y=Y0+ly;if(mode===1){if(((x+y)&1)&&bay(x,y)<gk)put(x,y,P.BL3,5)}else put(x,y,mode===2?P.BLW:c,5)};
@@ -189,6 +246,9 @@ function actorStep(A,s){
     if(!c.init||Math.abs(c.x-ax)>14*S||Math.abs(c.y-ay)>14*S){c.init=true;c.x=ax;c.y=ay;c.vx=c.vy=0}
     c.vx=(c.vx+(ax-c.x)*0.2)*0.74;c.vy=(c.vy+(ay-c.y)*0.11)*0.86;c.x+=c.vx;c.y+=c.vy;
     c.ox=clamp(Math.round((c.x-ax)*0.5),-1,1);c.oy=clamp(Math.round((c.y-ay)*1.5),-Math.round(2*S),Math.round(2*S))}
+  if(A.look){const ax=pose.x+p.face*(sk.hipX-2),ay=p.y-1+sk.hipY+3,w=-p.face*0.05+windAmp(simT,p.x)*0.03+Math.sin(R.t*0.13)*0.015;
+    simChain(A.tailA,ax,ay,0.2,w,p.y-3);simChain(A.tailB,ax+p.face,ay,0.17,w*1.3-p.face*0.03,p.y-2);
+    for(const ch of [A.tailA,A.tailB])for(let i=1;i<ch.n;i++){const q=ch.p[i];if((q.x-ch.p[0].x)*p.face>0)q.x=ch.p[0].x}}      // 裾は体の前へ回りこませない
   const hp=headPos(A,sk);
   simChain(A.pony,pose.x+p.face*(hp[0]-(A.big?6.5:3.5))*S,p.y+(hp[1]-(A.big?2.5:1.5))*S,0.1*S,(-p.face*0.06+windAmp(simT,p.x)*0.03+Math.sin(R.t*0.13)*0.02)*S,p.y-1);
   if(p.sliding&&R.t%4===0)dust(pose.x+p.wall*C.HW,p.y-4,1,-p.wall*0.2,-0.3);
@@ -212,7 +272,7 @@ function fxEvent(e,A){
     case'spawn':ring(e.x,e.y,20,14,P.BLW);break;
     case'heal':ring(e.x,e.y,18,16,P.BL1);sparks(e.x,e.y,10,1.4,P.BL1);break;
     case'switch':sparks(e.x,e.y,8,1.6,P.AMB);break;
-    case'respawn':ring(e.x,e.y-14,20,14,P.BLW);A.pony.init=false;A.chest.init=false;break;
+    case'respawn':ring(e.x,e.y-14,20,14,P.BLW);A.pony.init=false;A.chest.init=false;A.tailA.init=A.tailB.init=false;break;
   }
 }
 function fxStep(){
