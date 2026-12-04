@@ -5,7 +5,7 @@
 'use strict';
 const TEAL = [41, 242, 214], RED = [255, 60, 48], WHITE = '232,255,251';
 const MONO = '600 10px ui-monospace,"SF Mono",Menlo,Consolas,monospace', JP = '"Hiragino Sans","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif';
-const clamp = (v, a, b) => v < a ? a : v > b ? b : v, sp = s => s.split('').join(' ');
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v, sp = s => s;      // 字間は canvas の letterSpacing で空ける（極細の空白を挟む方法は、Android で大きく開いて、隣の字や棒に重なった）
 G.Hud = { build };
 function build(o) {     // o: { canvas, frame, project(x, y, D) -> [cssX, cssY], sfx(name), cast }
   const cv = o.canvas, ctx = cv.getContext('2d'), glowCv = document.createElement('canvas'), gctx = glowCv.getContext('2d');
@@ -33,7 +33,7 @@ function build(o) {     // o: { canvas, frame, project(x, y, D) -> [cssX, cssY],
     t += dt; warnWant = H.hp <= H.hpMax * 0.3 || H.hurtT > 0.4 ? 1 : 0; warn += clamp(warnWant - warn, -dt / 0.3, dt / 0.3);
     H.hurtT = Math.max(0, H.hurtT - dt * 1.4); H.pop = Math.max(0, H.pop - dt / 0.7); H.glitch = Math.max(0, H.glitch - dt);
     if (!H.line && H.queue.length && !H.panel) { const l = H.queue.shift(); H.line = Object.assign({ shown: 0, age: 0, hold: 2.0 + l.text.length * 0.13 }, l); H.pop = 1; H.glitch = 0.24; o.sfx('comm'); }
-    if (H.line) { const l = H.line; l.age += dt; const was = l.shown | 0; l.shown = Math.min(l.text.length, l.shown + dt * 34); if ((l.shown | 0) > was && ((l.shown | 0) % 3 === 0)) o.sfx('type');
+    if (H.line && !H.panel) { const l = H.line; l.age += dt; const was = l.shown | 0; l.shown = Math.min(l.text.length, l.shown + dt * 34); if ((l.shown | 0) > was && ((l.shown | 0) % 3 === 0)) o.sfx('type');
       if (l.shown >= l.text.length) { l.hold -= dt; if (l.hold <= 0) H.line = null; } }
     if (H.panel) { const p = H.panel, text = p.th.pages[p.i], was = p.shown | 0; p.shown = Math.min(text.length, p.shown + dt * 40); if ((p.shown | 0) > was && ((p.shown | 0) % 3 === 0)) o.sfx('type'); }
   };
@@ -49,8 +49,11 @@ function build(o) {     // o: { canvas, frame, project(x, y, D) -> [cssX, cssY],
       ctx.fillStyle = teal(0.1 * a); ctx.fillRect(qx, qy, 5, 5); }
     ctx.strokeStyle = acc(0.34); ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
   }
-  function label(text, x, y, col, align) { ctx.font = MONO; ctx.fillStyle = col; ctx.textAlign = align || 'left'; ctx.textBaseline = 'middle'; ctx.fillText(sp(text), x, y); ctx.textAlign = 'left'; }
-  function wrap(text, maxW, font) { ctx.font = font; const out = []; let cur = ''; for (const ch of text) { if (ctx.measureText(cur + ch).width > maxW && cur) { out.push(cur); cur = ch; } else cur += ch; } if (cur) out.push(cur); return out; }
+  const LS = 'letterSpacing' in ctx;
+  function label(text, x, y, col, align) { ctx.font = MONO; if (LS) ctx.letterSpacing = '1.2px'; ctx.fillStyle = col; ctx.textAlign = align || 'left'; ctx.textBaseline = 'middle'; ctx.fillText(sp(text), x, y); ctx.textAlign = 'left'; if (LS) ctx.letterSpacing = '0px'; }
+  function wrap(text, maxW, font) { ctx.font = font; const out = [], NOHEAD = '。、．，」』）】！？…ー・：'; let cur = '';
+    for (const ch of text) { if (ctx.measureText(cur + ch).width > maxW && cur && !NOHEAD.includes(ch)) { out.push(cur); cur = ch; } else cur += ch; } if (cur) out.push(cur); return out; }      // 句読点は行頭に置かず、前の行にぶら下げる
+  const labelW = text => { ctx.font = MONO; if (LS) ctx.letterSpacing = '1.2px'; const w = ctx.measureText(sp(text)).width; if (LS) ctx.letterSpacing = '0px'; return w; };      // 字間を空けた見出しの幅は、端末の書体で変わるので測る
   // 引き出し線：的の角から 45° の短い線、そこから水平線、その上に見出し。起点に小さい四角
   function leader(px, py, text, sub, grow, col) {
     const dirX = px > fw - 190 ? -1 : 1, dirY = py < 70 ? 1 : -1, a = 20, len = Math.max(64, text.length * 7.4 + 14);
@@ -63,9 +66,9 @@ function build(o) {     // o: { canvas, frame, project(x, y, D) -> [cssX, cssY],
 
   H.draw = function () {
     if (!fw) return; ctx.setTransform(k, 0, 0, k, 0, 0); ctx.clearRect(0, 0, fw, fh);
-    const small = fw < 560, m = 14;
+    const small = fw < 560, m = 14, compact = !!(o.compact && o.compact());      // compact：スマホの横持ち（縦が低く、左右の下に操作がある）
     // 体力（左上、版の表示の下）
-    { const x = m, y = 58; label('VITAL', x, y + 4, acc(0.9)); const n = H.hpMax, sx = x + 44;
+    { const x = m, y = 58; label('VITAL', x, y + 4, acc(0.9)); const n = H.hpMax, sx = x + Math.ceil(labelW('VITAL')) + 8; H.statusEnd = sx + n * 8 + 18 + labelW('UNIT-07') + 10;
       for (let i = 0; i < n; i++) { const on = i < H.hp; ctx.fillStyle = on ? (i < n * 0.3 && H.hp <= n * 0.3 ? acc(0.95) : white(0.9)) : white(0.14); ctx.fillRect(sx + i * 8, y, 6, 8); }
       ctx.strokeStyle = acc(0.5); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, y + 13.5); ctx.lineTo(sx + n * 8 + 6, y + 13.5); ctx.lineTo(sx + n * 8 + 12, y + 7.5); ctx.stroke(); label('UNIT-07', sx + n * 8 + 18, y + 4, white(0.5)); }
     if (H.hurtT > 0) { const g = ctx.createRadialGradient(fw / 2, fh / 2, Math.min(fw, fh) * 0.35, fw / 2, fh / 2, Math.max(fw, fh) * 0.7); g.addColorStop(0, 'rgba(255,40,30,0)'); g.addColorStop(1, 'rgba(255,40,30,' + (0.38 * H.hurtT) + ')'); ctx.fillStyle = g; ctx.fillRect(0, 0, fw, fh); }
@@ -87,7 +90,8 @@ function build(o) {     // o: { canvas, frame, project(x, y, D) -> [cssX, cssY],
       ctx.strokeStyle = teal(0.6); ctx.beginPath(); ctx.moveTo(p[0], y + 22); ctx.lineTo(p[0], p[1] - 9 * o.unit()); ctx.stroke(); }
     // 通信ウィンドウ（左上。出た瞬間に枠が光る）
     let commRect = null;
-    if (l) { const cw = small ? fw - m * 2 : clamp(fw * 0.4, 300, 460), ch = small ? 92 : 108, x = m, y = 86, pw = small ? 66 : 82, c = o.cast[l.who]; commRect = [x, y, cw, ch];
+    if (l && !H.panel) { const slotL = Math.max(m, H.statusEnd || 270), slotR = fw - 150;
+      const cw = compact ? clamp(slotR - slotL, 260, 440) : small ? fw - m * 2 : clamp(fw * 0.4, 300, 460), ch = compact ? 86 : small ? 92 : 108, x = compact ? Math.max(m, slotR - cw) : m, y = compact ? 8 : 86, pw = compact ? 60 : small ? 66 : 82, c = o.cast[l.who]; commRect = [x, y, cw, ch];
       const inn = clamp(l.age / 0.18, 0, 1); ctx.save(); ctx.globalAlpha = inn; ctx.translate(0, (1 - inn) * -6);
       plate(x, y, cw, ch, 1.7); if (H.pop > 0) { ctx.fillStyle = teal(0.22 * H.pop); ctx.fillRect(x, y, cw, ch); ctx.strokeStyle = white(0.9 * H.pop); ctx.lineWidth = 2; ctx.strokeRect(x, y, cw, ch); }
       corners(x - 3, y - 3, cw + 6, ch + 6, 9, acc(0.95), 1.5);
@@ -100,23 +104,23 @@ function build(o) {     // o: { canvas, frame, project(x, y, D) -> [cssX, cssY],
       ctx.fillStyle = teal(0.1); ctx.fillRect(bx, by, pw, bh); { const sy2 = by + ((t * 26) % bh); ctx.fillStyle = white(0.1); ctx.fillRect(bx, sy2, pw, 2); }
       ctx.strokeStyle = acc(0.7); ctx.lineWidth = 1; ctx.strokeRect(bx + 0.5, by + 0.5, pw - 1, bh - 1);
       // 名前、回線、声の波
-      const tx = bx + pw + 12, tw = cw - (tx - x) - 12; label(c.tag, tx, y + 15, white(0.95)); ctx.font = '10px ' + JP; ctx.fillStyle = acc(0.9); ctx.textBaseline = 'middle'; ctx.fillText('// ' + c.name, tx + c.tag.length * 7.6 + 8, y + 15.5);
+      const tx = bx + pw + 12, tw = cw - (tx - x) - 12; label(c.tag, tx, y + 15, white(0.95)); const tagW = labelW(c.tag); ctx.font = '10px ' + JP; ctx.fillStyle = acc(0.9); ctx.textBaseline = 'middle'; if (tx + tagW + 10 + ctx.measureText('// ' + c.name).width < x + cw - 12 - 18 * 4 - 8) ctx.fillText('// ' + c.name, tx + tagW + 10, y + 15.5);
       const typing = l.shown < l.text.length, nb = 18; for (let i = 0; i < nb; i++) { const a = typing ? Math.abs(Math.sin(t * 17 + i * 1.3) * Math.sin(t * 7.1 + i * 0.5)) : 0.06, hh = 2 + a * 11; ctx.fillStyle = acc(0.85); ctx.fillRect(x + cw - 12 - (nb - i) * 4, y + 15 - hh / 2, 2, hh); }
       ctx.strokeStyle = acc(0.3); ctx.beginPath(); ctx.moveTo(tx, y + 26.5); ctx.lineTo(x + cw - 10, y + 26.5); ctx.stroke();
       // 文
-      const fs = small ? 15 : 17, font = '500 ' + fs + 'px ' + JP, rows = wrap(l.text, tw, font); let left = Math.floor(l.shown); ctx.font = font; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = white(0.98);
-      rows.slice(0, 3).forEach((r, i) => { const s = r.slice(0, Math.max(0, left)); left -= r.length; ctx.fillText(s, tx, y + 49 + i * (fs + 6)); });
+      const fs = compact || small ? 15 : 17, font = '500 ' + fs + 'px ' + JP, rows = wrap(l.text, tw - fs, font); let left = Math.floor(l.shown); ctx.font = font; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = white(0.98);
+      rows.slice(0, 3).forEach((r, i) => { const s = r.slice(0, Math.max(0, left)); left -= r.length; ctx.fillText(s, tx, y + (compact ? 46 : 49) + i * (fs + 6)); });
       // 残り時間の線
       const rem = typing ? 1 : clamp(l.hold / (2.0 + l.text.length * 0.13), 0, 1); ctx.fillStyle = acc(0.8); ctx.fillRect(tx, y + ch - 9, tw * rem, 1.5); label('CH-02 / LIVE', x + cw - 10, y + ch + 9, acc(0.75), 'right');
       ctx.restore(); }
     // 記録のパネル（調べた物から引き出し線）
-    if (H.panel) { const p = H.panel, th = p.th, w = small ? fw - m * 2 : clamp(fw * 0.36, 300, 440), fs = small ? 15 : 16, font = '500 ' + fs + 'px ' + JP, rows = wrap(th.pages[p.i], w - 32, font), h = 74 + Math.max(2, rows.length) * (fs + 7);
-      const at = o.project(p.at.x, p.at.y, p.at.D || 0), x = small ? m : clamp(at[0] + 60, m, fw - w - m), y = clamp(at[1] - h - 70, 86, fh - h - 20), grow = clamp((t - p.born) / 0.3, 0, 1);
-      ctx.strokeStyle = teal(0.9); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(at[0], at[1]); ctx.lineTo(at[0] + 20 * grow, at[1] - 20 * grow); if (grow >= 1) { ctx.lineTo(at[0] + 20, y + h); if (x > at[0] + 20) ctx.lineTo(x, y + h); } ctx.stroke(); ctx.fillStyle = white(0.95); ctx.fillRect(at[0] - 2, at[1] - 2, 4, 4);
+    if (H.panel) { const p = H.panel, th = p.th, slotL = Math.max(m, H.statusEnd || 270), slotR = fw - 150, w = compact ? clamp(slotR - slotL, 280, 460) : small ? fw - m * 2 : clamp(fw * 0.36, 300, 440), fs = small || compact ? 15 : 16, font = '500 ' + fs + 'px ' + JP, rows = wrap(th.pages[p.i], w - 32 - fs, font), h = (compact ? 62 : 74) + Math.max(2, rows.length) * (fs + 7);
+      const at = o.project(p.at.x, p.at.y, p.at.D || 0), x = compact ? Math.max(m, slotR - w) : small ? m : clamp(at[0] + 60, m, fw - w - m), y = compact ? 8 : clamp(at[1] - h - 70, 86, fh - h - 20), grow = clamp((t - p.born) / 0.3, 0, 1);      // スマホ横持ちでは、通信と同じ上の枠に出す（操作のボタンに被らない）
+      ctx.strokeStyle = teal(0.9); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(at[0], at[1]); { const dx = at[0] > x + w ? -1 : 1, kx = at[0] + 20 * dx, ax = clamp(kx, x + 12, x + w - 12), by = y + h + 10; ctx.lineTo(at[0] + 20 * dx * grow, at[1] - 20 * grow); if (grow >= 1 && at[1] - 20 > by) { ctx.lineTo(kx, by); ctx.lineTo(ax, by); ctx.lineTo(ax, y + h + 3); } } ctx.stroke(); ctx.fillStyle = white(0.95); ctx.fillRect(at[0] - 2, at[1] - 2, 4, 4);
       ctx.save(); ctx.globalAlpha = grow; plate(x, y, w, h, 4.2); corners(x - 3, y - 3, w + 6, h + 6, 9, teal(0.95), 1.5);
-      ctx.fillStyle = teal(0.95); ctx.fillRect(x + 12, y + 13, 5, 5); ctx.font = '600 13px ' + JP; ctx.fillStyle = white(0.98); ctx.textBaseline = 'middle'; ctx.fillText(th.title, x + 24, y + 16);
-      ctx.strokeStyle = teal(0.35); ctx.beginPath(); ctx.moveTo(x + 12, y + 30.5); ctx.lineTo(x + w - 12, y + 30.5); ctx.stroke();
-      let left = Math.floor(p.shown); ctx.font = font; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = white(0.96); rows.forEach((r, i) => { const s = r.slice(0, Math.max(0, left)); left -= r.length; ctx.fillText(s, x + 16, y + 54 + i * (fs + 7)); });
+      ctx.fillStyle = teal(0.95); ctx.fillRect(x + 12, y + 13, 5, 5); ctx.font = '600 13px ' + JP; ctx.fillStyle = white(0.98); ctx.textBaseline = 'middle'; ctx.fillText(th.title, x + 24, y + (compact ? 15 : 16));
+      ctx.strokeStyle = teal(0.35); ctx.beginPath(); ctx.moveTo(x + 12, y + (compact ? 27.5 : 30.5)); ctx.lineTo(x + w - 12, y + (compact ? 27.5 : 30.5)); ctx.stroke();
+      let left = Math.floor(p.shown); ctx.font = font; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = white(0.96); rows.forEach((r, i) => { const s = r.slice(0, Math.max(0, left)); left -= r.length; ctx.fillText(s, x + 16, y + (compact ? 48 : 54) + i * (fs + 7)); });
       const done = p.shown >= th.pages[p.i].length; label((p.i + 1) + ' / ' + th.pages.length, x + 16, y + h - 14, teal(0.8)); if (done && Math.sin(t * 6) > -0.3) label(p.i + 1 < th.pages.length ? 'NEXT ▸' : 'CLOSE ▸', x + w - 14, y + h - 14, white(0.95), 'right');
       ctx.restore(); }
     // 仕上げ：出た瞬間の横ずれ（グリッチ）と、にじみ

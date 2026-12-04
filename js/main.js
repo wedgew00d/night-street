@@ -2,7 +2,7 @@
 // 1コマの流れ：影 → 床に映す絵（舞台を上下に返して撮る）→ 舞台（低解像度＋奥行き）→ 霧と光（別の絵）→ にじみ・ぼかし → 画面の解像度で合成。
 (function () {
 'use strict';
-const VERSION = 'v0.2.2';
+const VERSION = 'v0.2.3';
 const Z = ZankoSim, C = Z.C, T = Z.T, AU = window.ZankoAudio;
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const frame = $('frame'), canvas = $('c'), R = Hero.R;
@@ -124,7 +124,7 @@ foot.rotation.x = -Math.PI / 2; foot.scale.set(8, 2.6, 1); foot.position.y = 0.3
 const sfx = name => { if (AU) try { AU.event({ t: name }); } catch (_) { } };
 function project(x, y, D) { const r = canvas.getBoundingClientRect(), fr = frame.getBoundingClientRect(), z = CAMD / (CAMD + D);
   return [r.left - fr.left + ((x - Math.round(cam.x)) * z + W / 2) * r.width / W, r.top - fr.top + (H - (HOR + (y - CAMY) * z)) * r.height / H]; }
-const hud = Hud.build({ canvas: $('hud'), frame, project, sfx, unit: () => W ? canvas.getBoundingClientRect().width / W : 3,
+const hud = Hud.build({ canvas: $('hud'), frame, project, sfx, compact: () => isTouch && frame.clientWidth > frame.clientHeight && frame.clientHeight < 520, unit: () => W ? canvas.getBoundingClientRect().width / W : 3,
   cast: { op: { name: 'オペレーター（仮）', tag: 'OPERATOR', img: 'op', faceBox: [0.528, 0.175, 0.706], fullH: 1100 } } });
 // 調べる物の、舞台での位置と案内の文（ルール側は x しか持たないので、x で引く）
 const THINGS = { 374: { y: 35, D: 45, text: '読む' }, 248: { y: 24, D: 30, text: '補給する' }, 218: { y: 30, D: 43, text: '操作する' }, 997: { y: 44, D: 40, text: '調べる' } };
@@ -302,6 +302,14 @@ function fxUI() { const box = $('fxList'); box.innerHTML = '';
   const hint = document.createElement('div'); hint.className = 'shint'; hint.textContent = '後ろの霧・縁の光の下限・服の暗部の3つを一緒に動かす'; box.appendChild(hint);
   $('fxBtn').textContent = '演出：' + (FX.on ? 'ON' : 'OFF'); }
 $('fxBtn').addEventListener('click', () => $('fxPanel').classList.toggle('show'));
+// 全画面（スマホ用。使えない環境ではボタンを出さない）
+{ const fsBtn = $('fsBtn'), el = document.documentElement, can = !!(document.fullscreenEnabled && el.requestFullscreen), isFs = () => !!document.fullscreenElement;
+  const show = () => { fsBtn.textContent = '全画面：' + (isFs() ? 'ON' : 'OFF'); };
+  if (!can) fsBtn.style.display = 'none';
+  fsBtn.addEventListener('click', () => { const p = isFs() ? document.exitFullscreen() : el.requestFullscreen({ navigationUI: 'hide' });
+    Promise.resolve(p).then(() => { if (isFs() && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => { }); })
+      .catch(() => { fsBtn.textContent = '全画面：使えません'; setTimeout(show, 1800); }); });
+  document.addEventListener('fullscreenchange', () => { show(); layout(); }); show(); }
 let fps = 0, fpsN = 0, fpsT = performance.now();
 function info() { $('ver').innerHTML = '夜の街ルック試作 ' + VERSION + '<span>' + fps + 'fps ・ ' + W + '×' + H + ' → ' + (W * FS) + '×' + (H * FS) + (HALF ? '' : ' ・ 8bit') + '</span>'; }
 
